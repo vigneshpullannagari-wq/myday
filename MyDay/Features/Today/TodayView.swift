@@ -136,16 +136,33 @@ struct TodayView: View {
 struct BriefingCard: View {
     let briefing: Briefing
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(briefing.greeting).font(.title2.bold())
-                Spacer()
-                Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(briefing.greeting).font(.title2.bold())
+                    Spacer()
+                    Image(systemName: "sparkles").foregroundStyle(Theme.accent)
+                }
+                Text(briefing.headline)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(briefing.lines.enumerated()), id: \.offset) { _, line in
-                    Text(line).font(.subheadline).foregroundStyle(.primary.opacity(0.85))
-                        .fixedSize(horizontal: false, vertical: true)
+            if !briefing.rows.isEmpty {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(briefing.rows, id: \.self) { row in
+                        HStack(spacing: 10) {
+                            Image(systemName: row.icon)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Color(hex: row.colorHex))
+                                .frame(width: 26, height: 26)
+                                .background(Color(hex: row.colorHex).opacity(0.15), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            Text(row.text)
+                                .font(.subheadline.weight(.medium))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                    }
                 }
             }
             if let tip = briefing.trainingTip {

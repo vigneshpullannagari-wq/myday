@@ -168,8 +168,9 @@ jobs:
             t 30 xcrun simctl terminate "$UDID" com.vignesh.myday >/dev/null 2>&1 || true
             sleep 1
             t 60 xcrun simctl launch "$UDID" com.vignesh.myday -screenshots "$@" || echo "launch failed: $*"
-            sleep 6
+            sleep 12
           }
+          shoot -tab today; sleep 15   # first launch is slow; warm up
           for mode in dark light; do
             xcrun simctl ui "$UDID" appearance $mode
             for tab in today calendar school gym; do

@@ -12,6 +12,10 @@ struct MyDayApp: App {
             UserDefaults.standard.set(true, forKey: Prefs.onboarded)
         }
         container = AppContainer.shared
+        if DemoData.isScreenshotMode {
+            DemoData.prepare(context: container.mainContext)
+            if let t = DemoData.requestedTab { AppRouter.shared.tab = t }
+        }
     }
 
     var body: some Scene {

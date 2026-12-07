@@ -48,9 +48,11 @@ struct RootView: View {
             OnboardingView()
         }
         .task {
-            DemoData.prepare(context: context)
-            if let t = DemoData.requestedTab { router.tab = t }
-            if DemoData.requestedScreen == "timer" { StudyTimer.shared.start(subject: "Physics HL"); router.showStudyTimer = true }
+            if DemoData.requestedScreen == "timer" {
+                if StudyTimer.shared.phase == .idle { StudyTimer.shared.start(subject: "Physics HL") }
+                try? await Task.sleep(for: .milliseconds(600))
+                router.showStudyTimer = true
+            }
             Seeder.seedIfNeeded(context)
             timer.onFocusComplete = { subject, start, minutes in
                 let log = StudyLog(subject: subject, start: start, minutes: minutes)
