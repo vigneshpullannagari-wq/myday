@@ -7,6 +7,10 @@ struct MyDayApp: App {
 
     init() {
         Prefs.registerDefaults()
+        if DemoData.isScreenshotMode {
+            UserDefaults.standard.set(false, forKey: Prefs.appLock)
+            UserDefaults.standard.set(true, forKey: Prefs.onboarded)
+        }
         container = AppContainer.shared
     }
 

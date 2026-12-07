@@ -125,3 +125,57 @@ jobs:
             MyDay-NoHealth.ipa
             MyDay.ipa.sha256
             MyDay-NoHealth.ipa.sha256
+
+  screenshots:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build for Simulator
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild -project MyDay.xcodeproj -scheme MyDay -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
+      - name: Take screenshots
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          phones=[x for rt,l in d.items() if 'iOS' in rt for x in l if x['name'].startswith('iPhone')]
+          pref=[p for p in phones if 'Pro' in p['name'] and 'Max' not in p['name']] or phones
+          print(pref[-1]['udid'])")
+          echo "Using $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/MyDay.app
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          mkdir -p shots
+          shoot() {
+            xcrun simctl terminate "$UDID" com.vignesh.myday >/dev/null 2>&1 || true
+            sleep 1
+            xcrun simctl launch "$UDID" com.vignesh.myday -screenshots "$@" >/dev/null
+            sleep 7
+          }
+          for mode in dark light; do
+            xcrun simctl ui "$UDID" appearance $mode
+            for tab in today calendar school gym; do
+              shoot -tab $tab; xcrun simctl io "$UDID" screenshot "shots/${mode}-${tab}.png"
+            done
+            for screen in money body habits review; do
+              shoot -tab more -screen $screen; xcrun simctl io "$UDID" screenshot "shots/${mode}-${screen}.png"
+            done
+            shoot -tab more; xcrun simctl io "$UDID" screenshot "shots/${mode}-more.png"
+            shoot -tab today -screen timer; xcrun simctl io "$UDID" screenshot "shots/${mode}-timer.png"
+          done
+          ls -la shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots

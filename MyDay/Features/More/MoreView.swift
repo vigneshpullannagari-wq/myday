@@ -41,6 +41,11 @@ struct MoreView: View {
                 case .settings: SettingsView()
                 }
             }
+            .onAppear {
+                guard path.isEmpty, let screen = DemoData.requestedScreen else { return }
+                let map: [String: Dest] = ["money": .money, "habits": .habits, "body": .body, "notes": .notes, "review": .review, "settings": .settings]
+                if let d = map[screen] { path.append(d) }
+            }
             .onChange(of: router.showAddExpense) { _, show in
                 if show && path.isEmpty { path.append(Dest.money) }
             }

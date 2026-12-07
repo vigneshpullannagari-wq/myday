@@ -27,7 +27,7 @@ final class WhoopService {
     var snapshot = WhoopSnapshot()
     var isLoading = false
     var lastError: String?
-    private(set) var isConnected = false
+    var isConnected = false
     private var refreshTask: Task<String, Error>?
     private let presenter = AuthPresenter()
     private var authSession: ASWebAuthenticationSession?
@@ -154,7 +154,7 @@ final class WhoopService {
     // MARK: Fetching
 
     func refresh(force: Bool = false) async {
-        guard isConnected else { return }
+        guard isConnected, !DemoData.isScreenshotMode else { return }
         if !force, let f = snapshot.fetchedAt, Date().timeIntervalSince(f) < 10 * 60 { return }
         if isLoading { return }
         isLoading = true
