@@ -43,6 +43,7 @@ jobs:
           xcodegen generate
 
       - name: Build (with Apple Health)
+        timeout-minutes: 20
         run: |
           set -o pipefail
           xcodebuild \
@@ -61,6 +62,7 @@ jobs:
           test -d build-health/Build/Products/Release-iphoneos/MyDay.app
 
       - name: Build (no Apple Health)
+        timeout-minutes: 20
         run: |
           set -o pipefail
           xcodebuild \
@@ -84,6 +86,9 @@ jobs:
             rm -rf Payload && mkdir Payload
             cp -R "$app" Payload/
             # Ad-hoc sign so the entitlements travel with the app; SideStore re-signs with your Apple ID.
+            for ext in Payload/MyDay.app/PlugIns/*.appex; do
+              [ -d "$ext" ] && codesign --force --sign - --entitlements MyDayWidgets/Widgets.entitlements "$ext"
+            done
             codesign --force --sign - --entitlements "$ent" Payload/MyDay.app
             zip -qry "$out" Payload
             shasum -a 256 "$out" | tee "$out.sha256"
@@ -144,7 +149,9 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -5
       - name: Take screenshots
+        timeout-minutes: 20
         run: |
+          t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           UDID=$(xcrun simctl list devices available -j | python3 -c "
           import json,sys
           d=json.load(sys.stdin)['devices']
@@ -152,30 +159,31 @@ jobs:
           pref=[p for p in phones if 'Pro' in p['name'] and 'Max' not in p['name']] or phones
           print(pref[-1]['udid'])")
           echo "Using $UDID"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
-          xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/MyDay.app
+          t 300 xcrun simctl boot "$UDID" || true
+          t 300 xcrun simctl bootstatus "$UDID" -b || true
+          t 300 xcrun simctl install "$UDID" build-sim/Build/Products/Debug-iphonesimulator/MyDay.app
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
           mkdir -p shots
           shoot() {
-            xcrun simctl terminate "$UDID" com.vignesh.myday >/dev/null 2>&1 || true
+            t 30 xcrun simctl terminate "$UDID" com.vignesh.myday >/dev/null 2>&1 || true
             sleep 1
-            xcrun simctl launch "$UDID" com.vignesh.myday -screenshots "$@" >/dev/null
-            sleep 7
+            t 60 xcrun simctl launch "$UDID" com.vignesh.myday -screenshots "$@" || echo "launch failed: $*"
+            sleep 6
           }
           for mode in dark light; do
             xcrun simctl ui "$UDID" appearance $mode
             for tab in today calendar school gym; do
-              shoot -tab $tab; xcrun simctl io "$UDID" screenshot "shots/${mode}-${tab}.png"
+              shoot -tab $tab; t 30 xcrun simctl io "$UDID" screenshot "shots/${mode}-${tab}.png"
             done
             for screen in money body habits review; do
-              shoot -tab more -screen $screen; xcrun simctl io "$UDID" screenshot "shots/${mode}-${screen}.png"
+              shoot -tab more -screen $screen; t 30 xcrun simctl io "$UDID" screenshot "shots/${mode}-${screen}.png"
             done
-            shoot -tab more; xcrun simctl io "$UDID" screenshot "shots/${mode}-more.png"
-            shoot -tab today -screen timer; xcrun simctl io "$UDID" screenshot "shots/${mode}-timer.png"
+            shoot -tab more; t 30 xcrun simctl io "$UDID" screenshot "shots/${mode}-more.png"
+            shoot -tab today -screen timer; t 30 xcrun simctl io "$UDID" screenshot "shots/${mode}-timer.png"
           done
           ls -la shots
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: screenshots
           path: shots

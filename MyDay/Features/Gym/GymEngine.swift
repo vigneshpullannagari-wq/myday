@@ -66,8 +66,8 @@ enum GymEngine {
     /// Marks PR sets and closes the session. Returns names of exercises with PRs.
     @discardableResult
     static func finish(_ session: WorkoutSession, context: ModelContext, sessions: [WorkoutSession]) -> [String] {
-        // drop untouched empty sets
-        for s in session.sets ?? [] where !s.isDone && s.reps == 0 { context.delete(s) }
+        // drop sets that were never ticked off
+        for s in session.sets ?? [] where !s.isDone { context.delete(s) }
         session.end = Date()
         var prs: [String] = []
         for name in session.exerciseNames {

@@ -24,6 +24,10 @@ targets:
           - "**/Info.plist"
           - "**/*.entitlements"
       - path: AppIcon.icon
+      - path: Shared
+    dependencies:
+      - target: MyDayWidgets
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.vignesh.myday
@@ -38,3 +42,24 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
         ENABLE_BITCODE: NO
         SUPPORTS_MACCATALYST: NO
+  MyDayWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MyDayWidgets
+        excludes:
+          - "**/Info.plist"
+          - "**/*.entitlements"
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.vignesh.myday.widgets
+        PRODUCT_NAME: MyDayWidgets
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: MyDayWidgets/Info.plist
+        GENERATE_INFOPLIST_FILE: false
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"

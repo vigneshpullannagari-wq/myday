@@ -30,6 +30,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSFaceIDUsageDescription</key>
 	<string>My Day uses Face ID to keep your data private.</string>
 	<key>NSHealthShareUsageDescription</key>

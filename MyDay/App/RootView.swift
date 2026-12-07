@@ -34,10 +34,13 @@ struct RootView: View {
                     .presentationDetents([.large])
             }
 
-            if lock.isLocked && lock.isEnabled {
+            if lock.isEnabled && (lock.isLocked || scenePhase == .background) {
                 LockScreenView()
                     .transition(.opacity)
                     .zIndex(10)
+            } else if lock.isEnabled && scenePhase == .inactive && !lock.isAuthenticating {
+                // hides your data in the app switcher
+                Rectangle().fill(.ultraThinMaterial).ignoresSafeArea().zIndex(9)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: lock.isLocked)

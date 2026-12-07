@@ -1,7 +1,8 @@
 import Foundation
 import SwiftData
 
-/// Sample data used only for automated screenshots (launch argument -screenshots). Never runs normally.
+#if DEBUG
+/// Sample data used only for automated screenshots (launch argument -screenshots). Debug builds only.
 @MainActor
 enum DemoData {
     static var isScreenshotMode: Bool { ProcessInfo.processInfo.arguments.contains("-screenshots") }
@@ -153,3 +154,13 @@ extension WhoopService {
         isConnected = true
     }
 }
+#else
+/// Release builds never contain demo data.
+@MainActor
+enum DemoData {
+    static var isScreenshotMode: Bool { false }
+    static var requestedTab: AppTab? { nil }
+    static var requestedScreen: String? { nil }
+    static func prepare(context: ModelContext) {}
+}
+#endif

@@ -177,14 +177,3 @@ final class RestTimer {
     }
 }
 
-/// Placeholder hooks for the v1.1 widget + Live Activity; no-ops until those targets are added.
-@MainActor
-enum StudyActivity {
-    static func startOrUpdate() {}
-    static func end() {}
-}
-
-@MainActor
-enum SharedSnapshot {
-    static func update() {}
-}
