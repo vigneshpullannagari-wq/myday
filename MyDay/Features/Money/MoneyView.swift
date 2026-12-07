@@ -39,6 +39,7 @@ struct MoneyView: View {
                 Section {
                     ForEach(entry.value) { e in
                         Button { editing = e } label: { ExpenseRow(expense: e) }
+                            .tint(.primary)
                             .swipeActions { Button(role: .destructive) { context.delete(e); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
                     }
                 } header: {
@@ -126,6 +127,7 @@ struct MoneyView: View {
                         if category == r.key { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
                     }
                 }
+                .tint(.primary)
             }
         } header: { Text("Categories") }
     }

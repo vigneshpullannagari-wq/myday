@@ -59,7 +59,7 @@ struct WeeklyReviewView: View {
                                         .frame(width: 13, height: 13)
                                 }
                             }
-                            Text("\(Int(rate * 100))%").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                            Text("\(Int(rate * 100))%").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(minWidth: 44, alignment: .trailing)
                         }
                     }
                 }

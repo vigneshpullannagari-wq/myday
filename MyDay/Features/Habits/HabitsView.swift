@@ -100,9 +100,12 @@ struct HabitRow: View {
                     Text(habit.isCount ? "\(Fmt.number(value)) / \(Fmt.number(habit.target)) \(habit.unit)" : (complete ? "Done" : "Not done"))
                         .contentTransition(.numericText())
                     if habit.currentStreak > 1 {
-                        Text("· \(habit.currentStreak) day streak")
+                        Label("\(habit.currentStreak)", systemImage: "flame.fill")
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(.orange)
                     }
                 }
+                .lineLimit(1)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()

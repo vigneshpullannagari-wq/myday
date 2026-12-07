@@ -58,9 +58,10 @@ struct GymView: View {
                         Text("\(s.dayName) · \(s.doneSetCount) sets done").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("Resume").font(.body.weight(.semibold))
+                    Text("Resume").font(.body.weight(.semibold)).foregroundStyle(Color.accentColor)
                 }
             }
+            .tint(.primary)
         }
     }
 
@@ -162,6 +163,7 @@ struct GymView: View {
                         Text("\(d.sortedExercises.count) exercises").font(.subheadline).foregroundStyle(.secondary)
                     }
                 }
+                .tint(.primary)
                 .swipeActions(edge: .leading) {
                     Button { start(d) } label: { Label("Start", systemImage: "play.fill") }.tint(.accentColor)
                 }

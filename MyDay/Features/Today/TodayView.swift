@@ -316,6 +316,7 @@ struct TimerRow: View {
                         .foregroundStyle(.primary)
                 }
             }
+            .tint(.primary)
             .onChange(of: Int(ctx.date.timeIntervalSince1970)) { _, _ in timer.tick() }
         }
     }
