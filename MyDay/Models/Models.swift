@@ -186,11 +186,10 @@ final class HabitLog {
     var value: Double = 0
     var habit: Habit?
 
-    init(day: Date, value: Double, habit: Habit) {
+    init(day: Date, value: Double) {
         self.id = UUID()
         self.day = day.startOfDay
         self.value = value
-        self.habit = habit
     }
 }
 

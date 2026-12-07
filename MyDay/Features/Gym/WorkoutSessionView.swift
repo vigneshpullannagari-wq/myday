@@ -137,7 +137,7 @@ struct ExerciseBlock: View {
                 Menu {
                     Button { GymEngine.addSet(to: exercise, in: session, context: context) } label: { Label("Add set", systemImage: "plus") }
                     Button(role: .destructive) {
-                        sets.forEach(context.delete); try? context.save()
+                        sets.forEach { context.delete($0) }; try? context.save()
                     } label: { Label("Remove exercise", systemImage: "trash") }
                 } label: { Image(systemName: "ellipsis").padding(6) }
             }

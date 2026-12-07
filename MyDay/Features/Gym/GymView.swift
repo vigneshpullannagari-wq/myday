@@ -294,7 +294,7 @@ struct WorkoutHistoryView: View {
             }
             .onDelete { idx in
                 let f = sessions.filter(\.isFinished)
-                idx.map { f[$0] }.forEach(context.delete)
+                idx.map { f[$0] }.forEach { context.delete($0) }
                 try? context.save()
             }
         }

@@ -171,7 +171,7 @@ final class WhoopService {
             snap.cycles = try await cyc
             snap.sleeps = try await slp
             snap.workouts = try await wo
-            snap.profile = try? await fetchOne("/v2/user/profile/basic")
+            snap.profile = try? await (fetchOne("/v2/user/profile/basic") as WhoopProfile)
             snap.fetchedAt = Date()
             snapshot = snap
             saveCache()
@@ -243,34 +243,34 @@ final class WhoopService {
         let cutoff = Date().adding(days: -days).startOfDay
         return snapshot.recoveries.compactMap { r in
             guard let d = r.createdAt, d >= cutoff, let v = r.score?.recoveryScore else { return nil }
-            return (d.startOfDay, v)
+            return (date: d.startOfDay, value: v)
         }.sorted { $0.date < $1.date }
     }
     func hrv(days: Int) -> [(date: Date, value: Double)] {
         let cutoff = Date().adding(days: -days).startOfDay
         return snapshot.recoveries.compactMap { r in
             guard let d = r.createdAt, d >= cutoff, let v = r.score?.hrvRmssdMilli else { return nil }
-            return (d.startOfDay, v)
+            return (date: d.startOfDay, value: v)
         }.sorted { $0.date < $1.date }
     }
     func rhr(days: Int) -> [(date: Date, value: Double)] {
         let cutoff = Date().adding(days: -days).startOfDay
         return snapshot.recoveries.compactMap { r in
             guard let d = r.createdAt, d >= cutoff, let v = r.score?.restingHeartRate else { return nil }
-            return (d.startOfDay, v)
+            return (date: d.startOfDay, value: v)
         }.sorted { $0.date < $1.date }
     }
     func sleepHours(days: Int) -> [(date: Date, value: Double)] {
         let cutoff = Date().adding(days: -days).startOfDay
         return snapshot.sleeps.filter { !$0.isNap && $0.end >= cutoff }
-            .map { ($0.end.startOfDay, $0.asleepMilli / 3_600_000) }
-            .sorted { $0.0 < $1.0 }
+            .map { (date: $0.end.startOfDay, value: $0.asleepMilli / 3_600_000) }
+            .sorted { $0.date < $1.date }
     }
     func strain(days: Int) -> [(date: Date, value: Double)] {
         let cutoff = Date().adding(days: -days).startOfDay
         return snapshot.cycles.compactMap { c in
             guard c.start >= cutoff, let s = c.score?.strain else { return nil }
-            return (c.start.startOfDay, s)
+            return (date: c.start.startOfDay, value: s)
         }.sorted { $0.date < $1.date }
     }
     func workouts(on day: Date) -> [WhoopWorkout] { snapshot.workouts.filter { $0.start.isSameDay(as: day) } }

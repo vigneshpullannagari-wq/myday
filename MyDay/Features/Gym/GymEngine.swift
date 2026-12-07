@@ -106,7 +106,7 @@ enum GymEngine {
         sessions.filter(\.isFinished).sorted { $0.start < $1.start }.compactMap { s in
             let sets = (s.sets ?? []).filter { $0.exercise == exercise && $0.isDone && $0.weight > 0 }
             guard let best = sets.max(by: { $0.e1RM < $1.e1RM }) else { return nil }
-            return (s.start, best.e1RM, sets.map(\.weight).max() ?? 0)
+            return (date: s.start, e1rm: best.e1RM, top: sets.map(\.weight).max() ?? 0)
         }
     }
 }

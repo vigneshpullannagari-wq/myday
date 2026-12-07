@@ -7,10 +7,9 @@ enum HabitEngine {
         let d = day.startOfDay
         for log in (habit.logs ?? []) where log.day == d { context.delete(log) }
         if value > 0 {
-            let log = HabitLog(day: d, value: value, habit: habit)
+            let log = HabitLog(day: d, value: value)
             context.insert(log)
-            if habit.logs == nil { habit.logs = [] }
-            habit.logs?.append(log)
+            log.habit = habit
         }
         try? context.save()
         SharedSnapshot.update()

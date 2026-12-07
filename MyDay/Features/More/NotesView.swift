@@ -37,7 +37,7 @@ struct NotesView: View {
                     Button { n.isPinned.toggle(); try? context.save() } label: { Label(n.isPinned ? "Unpin" : "Pin", systemImage: "pin") }.tint(Theme.accent)
                 }
             }
-            .onDelete { idx in idx.map { filtered[$0] }.forEach(context.delete); try? context.save() }
+            .onDelete { idx in idx.map { filtered[$0] }.forEach { context.delete($0) }; try? context.save() }
         }
         .searchable(text: $search)
         .navigationTitle("Notes")

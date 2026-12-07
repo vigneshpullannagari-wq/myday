@@ -39,7 +39,7 @@ struct SplitDayEditor: View {
                 }
                 .onDelete { idx in
                     let list = day.sortedExercises
-                    idx.map { list[$0] }.forEach(context.delete)
+                    idx.map { list[$0] }.forEach { context.delete($0) }
                     try? context.save()
                 }
                 .onMove { from, to in
