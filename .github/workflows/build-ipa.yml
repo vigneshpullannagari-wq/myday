@@ -132,6 +132,8 @@ jobs:
             MyDay-NoHealth.ipa.sha256
 
   screenshots:
+    # Only when started by hand (Actions → Build IPA → Run workflow), to save macOS minutes.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
