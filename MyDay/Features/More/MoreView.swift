@@ -4,32 +4,29 @@ import SwiftData
 struct MoreView: View {
     @State private var router = AppRouter.shared
     @State private var path = NavigationPath()
+    @State private var whoop = WhoopService.shared
+    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
+    @Query(sort: \Habit.order) private var habits: [Habit]
+    @Query(sort: \Note.updatedAt, order: .reverse) private var notes: [Note]
 
-    enum Dest: Hashable { case money, habits, body, notes, review, settings }
+    enum Dest: String, Hashable { case money, habits, body, notes, review, settings }
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(spacing: 14) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        tile("Money", "indianrupeesign.circle.fill", Theme.good, .money)
-                        tile("Habits", "flame.fill", Theme.accent, .habits)
-                        tile("Body", "waveform.path.ecg", Theme.bad, .body)
-                        tile("Notes", "note.text", Color(hex: "F5C431"), .notes)
-                    }
-                    NavigationLink(value: Dest.review) {
-                        row("Weekly review", "chart.bar.doc.horizontal.fill", Color(hex: "8C78FA"), "Your week in numbers")
-                    }
-                    .buttonStyle(.plain)
-                    NavigationLink(value: Dest.settings) {
-                        row("Settings", "gearshape.fill", .gray, "WHOOP, notifications, Face ID, targets")
-                    }
-                    .buttonStyle(.plain)
+            List {
+                Section {
+                    row(.money, "Money", "indianrupeesign", .green, detail: monthSpent)
+                    row(.habits, "Habits", "flame.fill", .orange, detail: habitsDone)
+                    row(.body, "Body", "heart.fill", .pink, detail: whoop.todayRecovery?.score?.recoveryScore.map { "\(Int($0))% recovery" })
+                    row(.notes, "Notes", "note.text", .yellow, detail: notes.isEmpty ? nil : "\(notes.count)")
                 }
-                .padding(.horizontal)
-                .padding(.top, 6)
+                Section {
+                    row(.review, "Weekly Review", "chart.bar.xaxis", .indigo, detail: nil)
+                }
+                Section {
+                    row(.settings, "Settings", "gearshape.fill", .gray, detail: nil)
+                }
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("More")
             .navigationDestination(for: Dest.self) { d in
                 switch d {
@@ -42,46 +39,43 @@ struct MoreView: View {
                 }
             }
             .onAppear {
-                guard path.isEmpty, let screen = DemoData.requestedScreen else { return }
-                let map: [String: Dest] = ["money": .money, "habits": .habits, "body": .body, "notes": .notes, "review": .review, "settings": .settings]
-                if let d = map[screen] { path.append(d) }
+                if let screen = DemoData.requestedScreen, path.isEmpty, let d = Dest(rawValue: screen) { path.append(d) }
+                consumeDestination()
             }
+            .onChange(of: router.moreDestination) { _, _ in consumeDestination() }
             .onChange(of: router.showAddExpense) { _, show in
                 if show && path.isEmpty { path.append(Dest.money) }
             }
         }
     }
 
-    private func tile(_ title: String, _ icon: String, _ color: Color, _ dest: Dest) -> some View {
-        NavigationLink(value: dest) {
-            VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: icon)
-                    .font(.title2)
-                    .foregroundStyle(color)
-                    .frame(width: 44, height: 44)
-                    .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                Text(title).font(.headline)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.plain)
+    private func consumeDestination() {
+        guard let s = router.moreDestination, let d = Dest(rawValue: s) else { return }
+        router.moreDestination = nil
+        path = NavigationPath()
+        path.append(d)
     }
 
-    private func row(_ title: String, _ icon: String, _ color: Color, _ sub: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon).font(.title3).foregroundStyle(color)
-                .frame(width: 40, height: 40)
-                .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(sub).font(.caption).foregroundStyle(.secondary)
+    private var monthSpent: String? {
+        let start = Date().startOfMonth
+        let spent = expenses.filter { !$0.isIncome && $0.date >= start }.reduce(0) { $0 + $1.amount }
+        return spent > 0 ? Fmt.money(spent) : nil
+    }
+
+    private var habitsDone: String? {
+        let active = habits.filter { !$0.isArchived }
+        guard !active.isEmpty else { return nil }
+        return "\(active.filter { $0.isComplete(on: Date()) }.count) of \(active.count)"
+    }
+
+    private func row(_ d: Dest, _ title: String, _ icon: String, _ color: Color, detail: String?) -> some View {
+        NavigationLink(value: d) {
+            HStack(spacing: 12) {
+                IconTile(systemName: icon, color: color)
+                Text(title)
+                Spacer()
+                if let detail { Text(detail).foregroundStyle(.secondary).monospacedDigit() }
             }
-            Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

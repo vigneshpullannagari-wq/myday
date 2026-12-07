@@ -111,8 +111,8 @@ final class StudyTimer {
 
     private func notifyEnd() {
         guard let end = endDate else { return }
-        let title = phase == .focus ? "Focus block done 🎯" : "Break's over"
-        let body = phase == .focus ? "\(focusMinutes) min of \(SubjectStyle.short(subject)) logged. Take \(breakMinutes)." : "Ready for another \(SubjectStyle.short(subject)) block?"
+        let title = phase == .focus ? "Focus session complete" : "Break over"
+        let body = phase == .focus ? "\(focusMinutes) min of \(SubjectStyle.short(subject)) logged. \(breakMinutes) min break." : "Start your next \(SubjectStyle.short(subject)) session."
         NotificationService.cancel(["timer.study"])
         NotificationService.scheduleIn(id: "timer.study", title: title, body: body, seconds: end.timeIntervalSinceNow)
     }
@@ -155,7 +155,7 @@ final class RestTimer {
         duration = TimeInterval(s)
         endDate = Date().addingTimeInterval(duration)
         NotificationService.cancel(["timer.rest"])
-        NotificationService.scheduleIn(id: "timer.rest", title: "Rest over 💪", body: "Time for your next set.", seconds: duration)
+        NotificationService.scheduleIn(id: "timer.rest", title: "Rest over", body: "Next set.", seconds: duration)
     }
 
     func add(_ seconds: TimeInterval) {
@@ -163,7 +163,7 @@ final class RestTimer {
         endDate = e.addingTimeInterval(seconds)
         duration += seconds
         NotificationService.cancel(["timer.rest"])
-        NotificationService.scheduleIn(id: "timer.rest", title: "Rest over 💪", body: "Time for your next set.", seconds: endDate!.timeIntervalSinceNow)
+        NotificationService.scheduleIn(id: "timer.rest", title: "Rest over", body: "Next set.", seconds: endDate!.timeIntervalSinceNow)
     }
 
     func stop() {

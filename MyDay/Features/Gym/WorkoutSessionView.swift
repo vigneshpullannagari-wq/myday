@@ -14,64 +14,54 @@ struct WorkoutSessionView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    ForEach(session.exerciseNames, id: \.self) { name in
-                        ExerciseBlock(session: session, exercise: name, sessions: sessions)
-                    }
-                    Button { showPicker = true } label: {
-                        Label("Add exercise", systemImage: "plus").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.bordered).controlSize(.large)
-
-                    TextField("Workout notes", text: $session.notes, axis: .vertical)
-                        .padding(12)
-                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-
-                    Button { confirmFinish = true } label: {
-                        Label("Finish workout", systemImage: "checkmark").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .disabled(session.doneSetCount == 0)
-
-                    Button("Discard workout", role: .destructive) { confirmDiscard = true }
-                        .font(.subheadline)
-                        .padding(.top, 4)
+            List {
+                ForEach(session.exerciseNames, id: \.self) { name in
+                    ExerciseSection(session: session, exercise: name, sessions: sessions)
                 }
-                .padding()
-                .padding(.bottom, 90)
+                Section {
+                    Button { showPicker = true } label: { Label("Add Exercise", systemImage: "plus.circle.fill") }
+                }
+                Section("Notes") {
+                    TextField("How did it feel?", text: $session.notes, axis: .vertical)
+                }
+                Section {
+                    Button("Discard Workout", role: .destructive) { confirmDiscard = true }
+                }
             }
-            .background(Color(.systemGroupedBackground))
+            .listSectionSpacing(.compact)
             .scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom) { restBar }
-            .navigationTitle(session.dayName)
+            .safeAreaInset(edge: .bottom) { bottomBar }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button { dismiss() } label: { Image(systemName: "chevron.down") }
                 }
                 ToolbarItem(placement: .principal) {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         VStack(spacing: 0) {
                             Text(session.dayName).font(.headline)
-                            Text(Fmt.timer(Int(ctx.date.timeIntervalSince(session.start)))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(Fmt.timer(Int(ctx.date.timeIntervalSince(session.start)))).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                         }
                     }
                 }
-                ToolbarItem(placement: .keyboard) {
-                    HStack { Spacer(); Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Finish") { confirmFinish = true }
+                        .fontWeight(.semibold)
+                        .disabled(session.doneSetCount == 0)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
                 }
             }
             .sheet(isPresented: $showPicker) {
-                ExercisePickerView { name in
-                    GymEngine.addExercise(name, to: session, context: context, sessions: sessions)
-                }
+                ExercisePickerView { name in GymEngine.addExercise(name, to: session, context: context, sessions: sessions) }
             }
             .confirmationDialog("Finish workout?", isPresented: $confirmFinish, titleVisibility: .visible) {
-                Button("Finish") { prs = GymEngine.finish(session, context: context, sessions: sessions) }
-                Button("Keep going", role: .cancel) {}
+                Button("Finish Workout") { prs = GymEngine.finish(session, context: context, sessions: sessions) }
+                Button("Keep Going", role: .cancel) {}
             } message: {
-                Text("\(session.doneSetCount) sets logged. Unticked sets will be removed.")
+                Text("\(session.doneSetCount) sets logged. Sets you didn't tick off are removed.")
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard", role: .destructive) {
@@ -79,42 +69,52 @@ struct WorkoutSessionView: View {
                     context.delete(session); try? context.save(); dismiss()
                 }
             }
-            .alert(prs?.isEmpty == false ? "New PR! 🏆" : "Workout saved 💪", isPresented: Binding(get: { prs != nil }, set: { if !$0 { prs = nil; dismiss() } })) {
-                Button("Nice") { prs = nil; dismiss() }
+            .alert(prs?.isEmpty == false ? "New Personal Best" : "Workout Saved", isPresented: Binding(get: { prs != nil }, set: { if !$0 { prs = nil; dismiss() } })) {
+                Button("OK") { prs = nil; dismiss() }
             } message: {
-                if let p = prs, !p.isEmpty { Text("You set a personal best on \(p.joined(separator: ", ")).") }
-                else { Text("\(session.doneSetCount) sets · \(Fmt.number(session.volume)) kg total volume.") }
+                if let p = prs, !p.isEmpty { Text(p.joined(separator: ", ")) }
+                else { Text("\(session.doneSetCount) sets · \(Fmt.number(session.volume)) kg") }
             }
         }
     }
 
     @ViewBuilder
-    private var restBar: some View {
+    private var bottomBar: some View {
         if rest.endDate != nil {
             TimelineView(.periodic(from: .now, by: 0.5)) { ctx in
                 let remaining = rest.remaining(at: ctx.date)
                 HStack(spacing: 14) {
-                    Image(systemName: remaining > 0 ? "timer" : "bell.fill").font(.title3)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(remaining > 0 ? "Rest" : "Go! Next set").font(.subheadline.weight(.semibold))
-                        ProgressView(value: max(0, rest.duration - remaining), total: max(rest.duration, 1)).tint(.white)
+                    ZStack {
+                        Circle().stroke(Color.primary.opacity(0.12), lineWidth: 4)
+                        Circle().trim(from: 0, to: remaining / max(rest.duration, 1))
+                            .stroke(remaining > 0 ? Color.accentColor : .green, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
                     }
-                    Text(Fmt.timer(Int(remaining.rounded(.up)))).font(.title2.bold().monospacedDigit())
-                    Button { rest.add(30) } label: { Text("+30").font(.subheadline.bold()) }.buttonStyle(.bordered).tint(.white)
-                    Button { rest.stop() } label: { Image(systemName: "xmark") }.buttonStyle(.bordered).tint(.white)
+                    .frame(width: 34, height: 34)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(remaining > 0 ? "Rest" : "Next set").font(.subheadline.weight(.semibold))
+                        Text(Fmt.timer(Int(remaining.rounded(.up))))
+                            .font(.system(.title3, design: .rounded).weight(.semibold))
+                            .monospacedDigit()
+                            .contentTransition(.numericText(countsDown: true))
+                    }
+                    Spacer()
+                    Button("+30s") { rest.add(30) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    Button { rest.stop() } label: { Image(systemName: "xmark") }.buttonStyle(.bordered).buttonBorderShape(.circle)
                 }
-                .foregroundStyle(.white)
-                .padding(14)
-                .background(remaining > 0 ? Theme.accent : Theme.good, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .padding(.horizontal)
-                .padding(.bottom, 6)
+                .padding(.bottom, 4)
                 .sensoryFeedback(.warning, trigger: remaining <= 0)
             }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
 }
 
-struct ExerciseBlock: View {
+struct ExerciseSection: View {
     @Environment(\.modelContext) private var context
     let session: WorkoutSession
     let exercise: String
@@ -125,41 +125,43 @@ struct ExerciseBlock: View {
         let last = GymEngine.lastSets(for: exercise, before: session.start, sessions: sessions)
         let low = sets.first?.repLow ?? 8, high = sets.first?.repHigh ?? 12
         let sug = GymEngine.suggestion(for: exercise, repLow: low, repHigh: high, sessions: sessions.filter { $0.id != session.id })
-        Card {
-            HStack(alignment: .firstTextBaseline) {
-                Text(exercise).font(.headline)
-                Spacer()
-                if let note = sug.note {
-                    Text(note).font(.caption.weight(.semibold)).foregroundStyle(Theme.good)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Theme.good.opacity(0.12), in: Capsule())
-                }
-                Menu {
-                    Button { GymEngine.addSet(to: exercise, in: session, context: context) } label: { Label("Add set", systemImage: "plus") }
-                    Button(role: .destructive) {
-                        sets.forEach { context.delete($0) }; try? context.save()
-                    } label: { Label("Remove exercise", systemImage: "trash") }
-                } label: { Image(systemName: "ellipsis").padding(6) }
-            }
-            HStack(spacing: 10) {
-                Text("\(low)–\(high) reps").font(.caption).foregroundStyle(.secondary)
-                if !last.isEmpty {
-                    Text("Last: " + last.map { "\(Fmt.weight($0.weight))×\($0.reps)" }.joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
+        Section {
             HStack {
-                Text("SET").frame(width: 34, alignment: .leading)
-                Text("KG").frame(maxWidth: .infinity)
-                Text("REPS").frame(maxWidth: .infinity)
-                Text("").frame(width: 40)
+                Text("Set").frame(width: 34, alignment: .leading)
+                Text("kg").frame(maxWidth: .infinity)
+                Text("Reps").frame(maxWidth: .infinity)
+                Color.clear.frame(width: 36, height: 1)
             }
-            .font(.caption2.bold()).foregroundStyle(.secondary)
-            ForEach(sets) { s in SetRowView(set: s) }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            ForEach(sets) { s in
+                SetRowView(set: s)
+                    .swipeActions { Button(role: .destructive) { context.delete(s); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
+            }
             Button { GymEngine.addSet(to: exercise, in: session, context: context) } label: {
-                Label("Add set", systemImage: "plus").font(.subheadline.weight(.medium))
+                Label("Add Set", systemImage: "plus")
             }
-            .padding(.top, 2)
+        } header: {
+            HStack {
+                Text(exercise).font(.headline).foregroundStyle(.primary).textCase(nil)
+                Spacer()
+                Menu {
+                    Button("Add Set", systemImage: "plus") { GymEngine.addSet(to: exercise, in: session, context: context) }
+                    Button("Remove Exercise", systemImage: "trash", role: .destructive) {
+                        sets.forEach { context.delete($0) }; try? context.save()
+                    }
+                } label: { Image(systemName: "ellipsis.circle").font(.body) }
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 2) {
+                if !last.isEmpty {
+                    Text("Last time: " + last.map { "\(Fmt.weight($0.weight)) × \($0.reps)" }.joined(separator: ", "))
+                }
+                HStack(spacing: 4) {
+                    Text("\(low)–\(high) reps")
+                    if let note = sug.note { Text("· \(note)").foregroundStyle(.green) }
+                }
+            }
         }
     }
 }
@@ -177,12 +179,12 @@ struct SetRowView: View {
             Text("\(set.setIndex + 1)")
                 .font(.subheadline.bold().monospacedDigit())
                 .frame(width: 34, alignment: .leading)
-                .foregroundStyle(set.isDone ? Theme.good : .secondary)
+                .foregroundStyle(set.isDone ? Color.green : .secondary)
             TextField("0", text: $weightText)
                 .keyboardType(.decimalPad)
                 .focused($focus, equals: .weight)
                 .multilineTextAlignment(.center)
-                .font(.body.monospacedDigit().weight(.semibold))
+                .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
                 .padding(.vertical, 8)
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
                 .frame(maxWidth: .infinity)
@@ -190,7 +192,7 @@ struct SetRowView: View {
                 .keyboardType(.numberPad)
                 .focused($focus, equals: .reps)
                 .multilineTextAlignment(.center)
-                .font(.body.monospacedDigit().weight(.semibold))
+                .font(.system(.body, design: .rounded).weight(.semibold).monospacedDigit())
                 .padding(.vertical, 8)
                 .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
                 .frame(maxWidth: .infinity)
@@ -202,15 +204,13 @@ struct SetRowView: View {
             } label: {
                 Image(systemName: set.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
-                    .foregroundStyle(set.isDone ? Theme.good : .secondary)
+                    .foregroundStyle(set.isDone ? Color.green : .secondary)
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
-            .frame(width: 40)
+            .frame(width: 36)
             .sensoryFeedback(.success, trigger: set.isDone)
         }
-        .padding(.vertical, 2)
-        .background(set.isDone ? Theme.good.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 10))
         .onAppear {
             weightText = set.weight > 0 ? Fmt.weight(set.weight) : ""
             repsText = set.reps > 0 ? "\(set.reps)" : ""

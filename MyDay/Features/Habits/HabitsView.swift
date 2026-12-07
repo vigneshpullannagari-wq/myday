@@ -4,76 +4,81 @@ import SwiftData
 struct HabitsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Habit.order) private var habits: [Habit]
-    @State private var editing: Habit?
     @State private var adding = false
     @State private var day = Date()
 
     private var active: [Habit] { habits.filter { !$0.isArchived } }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                dayStrip
+        let archived = habits.filter(\.isArchived)
+        List {
+            Section { dayStrip }
+            Section {
                 ForEach(active) { h in
-                    NavigationLink { HabitDetailView(habit: h) } label: { HabitCard(habit: h, day: day) }
-                        .buttonStyle(.plain)
+                    NavigationLink { HabitDetailView(habit: h) } label: { HabitRow(habit: h, day: day) }
                 }
-                if active.isEmpty {
-                    Card { EmptyStateView(systemImage: "flame", title: "No habits yet", message: "Add one with +.") }
+                .onMove { from, to in
+                    var list = active
+                    list.move(fromOffsets: from, toOffset: to)
+                    for (i, h) in list.enumerated() { h.order = i }
+                    try? context.save()
                 }
-                let archived = habits.filter(\.isArchived)
-                if !archived.isEmpty {
-                    DisclosureGroup("Archived (\(archived.count))") {
-                        ForEach(archived) { h in
-                            HStack { Text(h.name); Spacer(); Button("Restore") { h.isArchived = false; try? context.save() } }
-                                .padding(.vertical, 4)
+            } header: {
+                Text(day.isSameDay(as: Date()) ? "Today" : day.formatted(.dateTime.weekday(.wide).day().month()))
+            } footer: {
+                Text("Gym, Study and Sleep on time tick themselves from your workouts, focus timer and WHOOP.")
+            }
+            if !archived.isEmpty {
+                Section("Archived") {
+                    ForEach(archived) { h in
+                        HStack {
+                            Text(h.name).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Restore") { h.isArchived = false; try? context.save() }.buttonStyle(.borderless)
                         }
                     }
-                    .padding(14)
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
                 }
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
         }
-        .background(Color(.systemGroupedBackground))
+        .listSectionSpacing(.compact)
         .navigationTitle("Habits")
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                Button { adding = true } label: { Image(systemName: "plus") }
             }
         }
         .sheet(isPresented: $adding) { HabitEditorSheet(habit: nil, nextOrder: (habits.map(\.order).max() ?? 0) + 1) }
     }
 
     private var dayStrip: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 0) {
             ForEach((0..<7).reversed(), id: \.self) { i in
                 let d = Date().adding(days: -i)
                 let done = active.isEmpty ? 0 : Double(active.filter { $0.isComplete(on: d) }.count) / Double(active.count)
                 let sel = d.isSameDay(as: day)
                 Button { withAnimation(.snappy) { day = d } } label: {
-                    VStack(spacing: 4) {
-                        Text(Fmt.shortWeekday.string(from: d).prefix(1)).font(.caption2.bold()).foregroundStyle(.secondary)
+                    VStack(spacing: 5) {
+                        Text(Fmt.shortWeekday.string(from: d).prefix(1))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(sel ? Color.accentColor : .secondary)
                         ZStack {
-                            Ring(progress: done, color: Theme.accent, lineWidth: 4)
-                            Text("\(Calendar.current.component(.day, from: d))").font(.caption.bold())
+                            Ring(progress: done, color: .orange, lineWidth: 4)
+                            Text("\(Calendar.current.component(.day, from: d))")
+                                .font(.system(.caption, design: .rounded).weight(sel ? .bold : .medium))
                         }
-                        .frame(width: 36, height: 36)
-                        .padding(3)
-                        .background(sel ? Theme.accent.opacity(0.15) : .clear, in: Circle())
+                        .frame(width: 34, height: 34)
                     }
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.vertical, 4)
     }
 }
 
-struct HabitCard: View {
+struct HabitRow: View {
     @Environment(\.modelContext) private var context
     let habit: Habit
     let day: Date
@@ -83,52 +88,49 @@ struct HabitCard: View {
         let color = Color(hex: habit.colorHex)
         let value = habit.value(on: day)
         let complete = habit.isComplete(on: day)
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             ZStack {
-                Ring(progress: habit.progress(on: day), color: color, lineWidth: 5)
-                Image(systemName: habit.icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(color)
+                Ring(progress: habit.progress(on: day), color: color, lineWidth: 4)
+                Image(systemName: habit.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(color)
             }
-            .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(habit.name).font(.headline)
-                HStack(spacing: 8) {
-                    if habit.isCount {
-                        Text("\(Fmt.number(value)) / \(Fmt.number(habit.target)) \(habit.unit)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                    } else {
-                        Text(complete ? "Done" : "Not yet").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    if habit.currentStreak > 0 {
-                        Label("\(habit.currentStreak)", systemImage: "flame.fill").font(.caption.bold()).foregroundStyle(Theme.accent)
-                    }
-                    if !habit.autoKey.isEmpty && ["gym", "sleep", "study"].contains(habit.autoKey) {
-                        Image(systemName: "bolt.fill").font(.caption2).foregroundStyle(.secondary)
+            .frame(width: 40, height: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(habit.name)
+                HStack(spacing: 6) {
+                    Text(habit.isCount ? "\(Fmt.number(value)) / \(Fmt.number(habit.target)) \(habit.unit)" : (complete ? "Done" : "Not done"))
+                        .contentTransition(.numericText())
+                    if habit.currentStreak > 1 {
+                        Text("· \(habit.currentStreak) day streak")
                     }
                 }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
             }
             Spacer()
             if habit.isCount {
-                HStack(spacing: 6) {
-                    Button { tap += 1; HabitEngine.add(habit, -habit.step, on: day, context: context) } label: {
-                        Image(systemName: "minus").frame(width: 34, height: 34).background(Color(.tertiarySystemFill), in: Circle())
-                    }
-                    Button { tap += 1; HabitEngine.add(habit, habit.step, on: day, context: context) } label: {
-                        Image(systemName: "plus").foregroundStyle(.white).frame(width: 34, height: 34).background(color, in: Circle())
-                    }
+                Button { tap += 1; withAnimation { HabitEngine.add(habit, habit.step, on: day, context: context) } } label: {
+                    Image(systemName: "plus").font(.body.weight(.semibold))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .tint(color)
             } else {
-                Button { tap += 1; HabitEngine.toggle(habit, on: day, context: context) } label: {
+                Button { tap += 1; withAnimation { HabitEngine.toggle(habit, on: day, context: context) } } label: {
                     Image(systemName: complete ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 30))
-                        .foregroundStyle(complete ? color : .secondary)
+                        .font(.title.weight(.light))
+                        .foregroundStyle(complete ? color : Color(.tertiaryLabel))
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderless)
             }
         }
-        .padding(14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .sensoryFeedback(.impact(weight: .light), trigger: tap)
+        .swipeActions(edge: .leading) {
+            if habit.isCount {
+                Button { HabitEngine.add(habit, -habit.step, on: day, context: context) } label: { Label("Undo", systemImage: "minus") }
+            }
+        }
     }
 }
 
@@ -139,28 +141,27 @@ struct HabitDetailView: View {
 
     var body: some View {
         let color = Color(hex: habit.colorHex)
-        ScrollView {
-            VStack(spacing: 14) {
-                HStack(spacing: 10) {
-                    stat("Current streak", "\(habit.currentStreak)", "days", color)
-                    stat("Best streak", "\(habit.bestStreak)", "days", color)
-                    stat("Last 30", "\(completionRate(30))%", "complete", color)
+        List {
+            Section {
+                HStack {
+                    stat("\(habit.currentStreak)", "Current streak")
+                    Divider()
+                    stat("\(habit.bestStreak)", "Best streak")
+                    Divider()
+                    stat("\(completionRate(30))%", "Last 30 days")
                 }
-                Card {
-                    SectionTitle(title: "Last 16 weeks", systemImage: "square.grid.3x3.fill")
-                    Heatmap(habit: habit, color: color)
-                }
-                if habit.isCount {
-                    Card {
-                        SectionTitle(title: "Daily average (30 days)", systemImage: "chart.bar")
-                        let vals = (0..<30).map { habit.value(on: Date().adding(days: -$0)) }
-                        Text("\(Fmt.number(vals.reduce(0, +) / 30)) \(habit.unit)").font(.title2.bold())
-                    }
+                .padding(.vertical, 4)
+            }
+            Section("Last 16 Weeks") {
+                Heatmap(habit: habit, color: color).padding(.vertical, 6)
+            }
+            if habit.isCount {
+                Section {
+                    let vals = (0..<30).map { habit.value(on: Date().adding(days: -$0)) }
+                    LabeledContent("Daily average (30 days)", value: "\(Fmt.number(vals.reduce(0, +) / 30)) \(habit.unit)")
                 }
             }
-            .padding(.horizontal)
         }
-        .background(Color(.systemGroupedBackground))
         .navigationTitle(habit.name)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Edit") { editing = true } } }
         .sheet(isPresented: $editing) { HabitEditorSheet(habit: habit, nextOrder: habit.order) }
@@ -171,15 +172,12 @@ struct HabitDetailView: View {
         return Int((Double(done) / Double(days) * 100).rounded())
     }
 
-    private func stat(_ t: String, _ v: String, _ s: String, _ c: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(v).font(.title2.bold().monospacedDigit()).foregroundStyle(c)
-            Text(s).font(.caption2).foregroundStyle(.secondary)
+    private func stat(_ v: String, _ t: String) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(.system(.title2, design: .rounded).weight(.semibold)).monospacedDigit()
+            Text(t).font(.caption).foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -192,14 +190,14 @@ struct Heatmap: View {
         let cal = Calendar.current
         let thisWeek = cal.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
         let start = thisWeek.adding(days: -7 * (weeks - 1))
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: 3) {
             ForEach(0..<weeks, id: \.self) { w in
-                VStack(spacing: 4) {
+                VStack(spacing: 3) {
                     ForEach(0..<7, id: \.self) { d in
                         let day = start.adding(days: w * 7 + d)
                         let p = habit.progress(on: day)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(day > Date() ? Color.clear : (p > 0 ? color.opacity(0.25 + 0.75 * p) : Color(.tertiarySystemFill)))
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(day > Date() ? Color.clear : (p > 0 ? color.opacity(0.3 + 0.7 * p) : Color(.tertiarySystemFill)))
                             .aspectRatio(1, contentMode: .fit)
                     }
                 }

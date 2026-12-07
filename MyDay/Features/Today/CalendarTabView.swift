@@ -3,6 +3,7 @@ import SwiftData
 
 /// Everything in one calendar: tasks, school deadlines, study sessions, events and gym days.
 struct CalendarTabView: View {
+    @Environment(\.modelContext) private var context
     @Query(sort: \TaskItem.createdAt) private var tasks: [TaskItem]
     @Query(sort: \PlanEvent.start) private var events: [PlanEvent]
     @Query(sort: \SplitDay.order) private var splitDays: [SplitDay]
@@ -15,31 +16,62 @@ struct CalendarTabView: View {
     @State private var addTask = false
 
     var body: some View {
+        let dayEvents = events.filter { $0.start.isSameDay(as: selected) }
+        let dayTasks = tasks.filter { $0.due?.isSameDay(as: selected) ?? false }
+            .sorted { ($0.isDone ? 1 : 0, $0.due ?? .distantFuture) < ($1.isDone ? 1 : 0, $1.due ?? .distantFuture) }
+        let gym = gymDay(selected)
+
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    Card {
-                        MonthGrid(month: $month, selected: $selected) { day in dots(for: day) }
+            List {
+                Section {
+                    MonthGrid(month: $month, selected: $selected) { day in dots(for: day) }
+                        .padding(.vertical, 6)
+                } footer: {
+                    HStack(spacing: 14) {
+                        legend("Events", .blue)
+                        legend("Study", .purple)
+                        legend("Due", .orange)
+                        legend("Gym", .green)
                     }
-                    legend
-                    dayAgenda
                 }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
+
+                Section {
+                    if let gym {
+                        HStack(spacing: 12) {
+                            IconTile(systemName: "dumbbell.fill", color: .green, size: 28)
+                            Text("\(gym) day")
+                            Spacer()
+                            if sessions.contains(where: { $0.start.isSameDay(as: selected) && $0.isFinished }) {
+                                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            }
+                        }
+                    }
+                    ForEach(dayEvents) { e in
+                        Button { editingEvent = e } label: { EventRow(event: e) }
+                            .buttonStyle(.plain)
+                            .swipeActions { Button(role: .destructive) { context.delete(e); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
+                    }
+                    ForEach(dayTasks) { t in
+                        TaskRow(task: t) { editingTask = t }
+                            .swipeActions { Button(role: .destructive) { context.delete(t); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
+                    }
+                    if gym == nil && dayEvents.isEmpty && dayTasks.isEmpty {
+                        Text("Nothing planned").foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text(selected.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                }
             }
-            .background(Color(.systemGroupedBackground))
             .navigationTitle("Calendar")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Today") {
-                        withAnimation(.snappy) { selected = Date(); month = Date().startOfMonth }
-                    }
+                    Button("Today") { withAnimation(.snappy) { selected = Date(); month = Date().startOfMonth } }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { addEvent = true } label: { Label("Event or study session", systemImage: "calendar.badge.plus") }
-                        Button { addTask = true } label: { Label("Task", systemImage: "checklist") }
-                    } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                        Button { addEvent = true } label: { Label("Event or Study Session", systemImage: "calendar.badge.plus") }
+                        Button { addTask = true } label: { Label("To-Do", systemImage: "checklist") }
+                    } label: { Image(systemName: "plus") }
                 }
             }
             .sheet(item: $editingTask) { TaskEditorSheet(existing: $0) }
@@ -51,10 +83,10 @@ struct CalendarTabView: View {
 
     private func dots(for day: Date) -> [Color] {
         var c: [Color] = []
-        if events.contains(where: { $0.start.isSameDay(as: day) && !$0.isStudy }) { c.append(Theme.strain) }
-        if events.contains(where: { $0.start.isSameDay(as: day) && $0.isStudy }) { c.append(Color(hex: "8C78FA")) }
-        if tasks.contains(where: { !$0.isDone && ($0.due?.isSameDay(as: day) ?? false) }) { c.append(Theme.accent) }
-        if gymDay(day) != nil { c.append(Theme.good) }
+        if events.contains(where: { $0.start.isSameDay(as: day) && !$0.isStudy }) { c.append(.blue) }
+        if events.contains(where: { $0.start.isSameDay(as: day) && $0.isStudy }) { c.append(.purple) }
+        if tasks.contains(where: { !$0.isDone && ($0.due?.isSameDay(as: day) ?? false) }) { c.append(.orange) }
+        if gymDay(day) != nil { c.append(.green) }
         return c
     }
 
@@ -64,69 +96,7 @@ struct CalendarTabView: View {
         return splitDays.first { $0.weekdays.contains(day.weekday) }?.name
     }
 
-    private var legend: some View {
-        HStack(spacing: 14) {
-            legendItem("Events", Theme.strain)
-            legendItem("Study", Color(hex: "8C78FA"))
-            legendItem("Due", Theme.accent)
-            legendItem("Gym", Theme.good)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
-    }
-
-    private func legendItem(_ t: String, _ c: Color) -> some View {
-        HStack(spacing: 5) { Circle().fill(c).frame(width: 7, height: 7); Text(t) }
-    }
-
-    private var dayAgenda: some View {
-        let dayEvents = events.filter { $0.start.isSameDay(as: selected) }
-        let dayTasks = tasks.filter { $0.due?.isSameDay(as: selected) ?? false }
-            .sorted { ($0.isDone ? 1 : 0, $0.due ?? .distantFuture) < ($1.isDone ? 1 : 0, $1.due ?? .distantFuture) }
-        let gym = gymDay(selected)
-        return VStack(spacing: 14) {
-            HStack {
-                Text(Fmt.relativeDay(selected) == Fmt.dayMonth.string(from: selected) ? Fmt.weekdayDayMonth.string(from: selected) : "\(Fmt.relativeDay(selected)) · \(Fmt.dayMonth.string(from: selected))")
-                    .font(.headline)
-                Spacer()
-            }
-            .padding(.horizontal, 4)
-
-            if dayEvents.isEmpty && dayTasks.isEmpty && gym == nil {
-                Card { EmptyStateView(systemImage: "calendar", title: "Free day", message: "Tap + to add an event, study session or task.") }
-            }
-            if let gym {
-                Card {
-                    HStack(spacing: 12) {
-                        Image(systemName: "dumbbell.fill").foregroundStyle(Theme.good)
-                        Text("\(gym) day").font(.subheadline.weight(.semibold))
-                        Spacer()
-                        if sessions.contains(where: { $0.start.isSameDay(as: selected) && $0.isFinished }) {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
-                        }
-                    }
-                }
-            }
-            if !dayEvents.isEmpty {
-                Card {
-                    SectionTitle(title: "Schedule", systemImage: "clock")
-                    ForEach(dayEvents) { e in
-                        Button { editingEvent = e } label: { EventRow(event: e) }.buttonStyle(.plain)
-                        if e.id != dayEvents.last?.id { Divider() }
-                    }
-                }
-            }
-            if !dayTasks.isEmpty {
-                Card {
-                    SectionTitle(title: "Due", systemImage: "checklist")
-                    ForEach(dayTasks) { t in
-                        TaskRow(task: t) { editingTask = t }
-                        if t.id != dayTasks.last?.id { Divider().padding(.leading, 36) }
-                    }
-                }
-            }
-        }
+    private func legend(_ t: String, _ c: Color) -> some View {
+        HStack(spacing: 4) { Circle().fill(c).frame(width: 6, height: 6); Text(t) }
     }
 }

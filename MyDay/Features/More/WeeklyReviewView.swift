@@ -33,60 +33,46 @@ struct WeeklyReviewView: View {
         let active = habits.filter { !$0.isArchived }
         let days = (0..<7).map { weekStart.adding(days: $0) }.filter { $0 <= Date() }
 
-        ScrollView {
-            VStack(spacing: 14) {
-                HStack {
-                    Button { weekOffset -= 1 } label: { Image(systemName: "chevron.left") }
-                    Spacer()
-                    Text("\(Fmt.dayMonth.string(from: weekStart)) – \(Fmt.dayMonth.string(from: weekEnd.adding(days: -1)))").font(.headline)
-                    Spacer()
-                    Button { weekOffset += 1 } label: { Image(systemName: "chevron.right") }.disabled(weekOffset >= 0)
-                }
-                .padding(.horizontal, 6)
+        List {
+            Section {
+                LabeledContent { Text(Fmt.duration(seconds: Double(studyMin * 60))) } label: { Label { Text("Studied") } icon: { IconTile(systemName: "book.fill", color: .purple, size: 28) } }
+                LabeledContent { Text("\(workouts.count)") } label: { Label { Text("Workouts") } icon: { IconTile(systemName: "dumbbell.fill", color: .orange, size: 28) } }
+                LabeledContent { Text("\(tasksDone)") } label: { Label { Text("To-dos done") } icon: { IconTile(systemName: "checkmark", color: .green, size: 28) } }
+                LabeledContent { Text(Fmt.money(spent)) } label: { Label { Text("Spent") } icon: { IconTile(systemName: "indianrupeesign", color: .teal, size: 28) } }
+                LabeledContent { Text(avgRec.map { "\(Int($0))%" } ?? "–") } label: { Label { Text("Average recovery") } icon: { IconTile(systemName: "heart.fill", color: .pink, size: 28) } }
+                LabeledContent { Text(avgSleep.map { Fmt.duration(ms: $0) } ?? "–") } label: { Label { Text("Average sleep") } icon: { IconTile(systemName: "moon.fill", color: .indigo, size: 28) } }
+            } footer: {
+                Text(summary(workouts: workouts.count, studyMin: studyMin, avgRec: avgRec, avgSleep: avgSleep, spent: spent))
+            }
 
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                    tile("Workouts", "\(workouts.count)", "dumbbell.fill", Theme.accent)
-                    tile("Studied", Fmt.duration(seconds: Double(studyMin * 60)), "book.fill", Color(hex: "8C78FA"))
-                    tile("Tasks done", "\(tasksDone)", "checkmark.circle.fill", Theme.good)
-                    tile("Spent", Fmt.money(spent), "indianrupeesign", Theme.warn)
-                    tile("Avg recovery", avgRec.map { "\(Int($0))%" } ?? "–", "heart.fill", Theme.recoveryColor(avgRec))
-                    tile("Avg sleep", avgSleep.map { Fmt.duration(ms: $0) } ?? "–", "moon.fill", Theme.sleep)
-                }
-
-                if !active.isEmpty && !days.isEmpty {
-                    Card {
-                        SectionTitle(title: "Habits", systemImage: "flame")
-                        ForEach(active) { h in
-                            let rate = Double(days.filter { h.isComplete(on: $0) }.count) / Double(days.count)
-                            HStack {
-                                Image(systemName: h.icon).foregroundStyle(Color(hex: h.colorHex)).frame(width: 22)
-                                Text(h.name).font(.subheadline)
-                                Spacer()
-                                HStack(spacing: 3) {
-                                    ForEach(days, id: \.self) { d in
-                                        RoundedRectangle(cornerRadius: 3)
-                                            .fill(h.isComplete(on: d) ? Color(hex: h.colorHex) : Color(.tertiarySystemFill))
-                                            .frame(width: 14, height: 14)
-                                    }
+            if !active.isEmpty && !days.isEmpty {
+                Section("Habits") {
+                    ForEach(active) { h in
+                        let rate = Double(days.filter { h.isComplete(on: $0) }.count) / Double(days.count)
+                        HStack {
+                            Text(h.name)
+                            Spacer()
+                            HStack(spacing: 3) {
+                                ForEach(days, id: \.self) { d in
+                                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                        .fill(h.isComplete(on: d) ? Color(hex: h.colorHex) : Color(.tertiarySystemFill))
+                                        .frame(width: 13, height: 13)
                                 }
-                                Text("\(Int(rate * 100))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 36, alignment: .trailing)
                             }
+                            Text("\(Int(rate * 100))%").font(.subheadline).monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                         }
                     }
                 }
-
-                Card {
-                    SectionTitle(title: "Coach's take", systemImage: "sparkles")
-                    Text(summary(workouts: workouts.count, studyMin: studyMin, avgRec: avgRec, avgSleep: avgSleep, spent: spent))
-                        .font(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
         }
-        .background(Color(.systemGroupedBackground))
-        .navigationTitle("Weekly review")
+        .navigationTitle("\(Fmt.dayMonth.string(from: weekStart)) – \(Fmt.dayMonth.string(from: weekEnd.adding(days: -1)))")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { weekOffset -= 1 } label: { Image(systemName: "chevron.left") }
+                Button { weekOffset += 1 } label: { Image(systemName: "chevron.right") }.disabled(weekOffset >= 0)
+            }
+        }
     }
 
     private func tile(_ title: String, _ value: String, _ icon: String, _ color: Color) -> some View {
@@ -102,18 +88,11 @@ struct WeeklyReviewView: View {
 
     private func summary(workouts: Int, studyMin: Int, avgRec: Double?, avgSleep: Double?, spent: Double) -> String {
         var parts: [String] = []
-        if workouts >= 4 { parts.append("Strong training week with \(workouts) sessions.") }
-        else if workouts > 0 { parts.append("\(workouts) workout\(workouts == 1 ? "" : "s") this week. One more would keep momentum up.") }
-        else { parts.append("No workouts logged yet this week. Even one session counts.") }
-        if studyMin >= 600 { parts.append("Over \(studyMin / 60) hours of focused study, which is great consistency.") }
-        else if studyMin > 0 { parts.append("\(Fmt.duration(seconds: Double(studyMin * 60))) studied. Short daily blocks add up fast.") }
-        if let s = avgSleep {
-            let h = s / 3_600_000
-            parts.append(h >= 7.5 ? "Sleep averaged \(Fmt.duration(ms: s)), nicely recovered." : "Sleep averaged \(Fmt.duration(ms: s)). Getting to bed 30 min earlier would help recovery.")
-        }
-        if let r = avgRec, r < 50 { parts.append("Recovery ran low (\(Int(r))%), so keep intensity sensible.") }
+        if let s = avgSleep, s / 3_600_000 < 7 { parts.append("Sleep averaged under 7 hours.") }
+        if let r = avgRec, r < 50 { parts.append("Recovery ran low this week.") }
+        if workouts == 0 { parts.append("No workouts logged yet.") }
         let budget = UserDefaults.standard.double(forKey: Prefs.monthlyBudget)
-        if budget > 0 && spent > budget / 4 { parts.append("Spending was above a quarter of your monthly budget.") }
+        if budget > 0 && spent > budget / 4 { parts.append("Spending was over a quarter of the monthly budget.") }
         return parts.joined(separator: " ")
     }
 }

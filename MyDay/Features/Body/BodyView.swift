@@ -7,112 +7,109 @@ struct BodyView: View {
     @State private var range = 7
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                if !whoop.isConnected {
-                    NavigationLink { WhoopSetupView() } label: {
-                        Card { EmptyStateView(systemImage: "waveform.path.ecg", title: "Connect WHOOP", message: "Recovery, strain, sleep and HRV trends will show up here.") }
+        List {
+            if !whoop.isConnected {
+                Section {
+                    ContentUnavailableView {
+                        Label("Connect WHOOP", systemImage: "waveform.path.ecg")
+                    } description: {
+                        Text("Recovery, sleep, HRV and strain trends show up here.")
+                    } actions: {
+                        NavigationLink("Set Up WHOOP") { WhoopSetupView() }.buttonStyle(.borderedProminent)
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    topStats
-                    Picker("", selection: $range) {
-                        Text("7 days").tag(7)
-                        Text("30 days").tag(30)
+                }
+            } else {
+                Section {
+                    HStack(spacing: 0) {
+                        top("Recovery", whoop.todayRecovery?.score?.recoveryScore.map { "\(Int($0))%" } ?? "–", Theme.recoveryColor(whoop.todayRecovery?.score?.recoveryScore))
+                        Divider()
+                        top("Strain", whoop.currentCycle?.score?.strain.map { String(format: "%.1f", $0) } ?? "–", Theme.strain)
+                        Divider()
+                        top("Sleep", whoop.lastSleep?.score?.sleepPerformancePercentage.map { "\(Int($0))%" } ?? "–", Theme.sleep)
                     }
-                    .pickerStyle(.segmented)
-                    recoveryChart
-                    sleepCard
-                    trendChart(title: "HRV", unit: "ms", icon: "waveform.path.ecg", color: Theme.mint, data: whoop.hrv(days: range))
-                    trendChart(title: "Resting heart rate", unit: "bpm", icon: "heart.fill", color: Theme.bad, data: whoop.rhr(days: range))
-                    strainChart
-                    workoutsCard
+                    .padding(.vertical, 6)
                 }
-                if HealthService.isAvailable { healthCard }
-                if let f = whoop.snapshot.fetchedAt {
-                    Text("Updated \(f.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                Picker("Range", selection: $range.animation(.snappy)) {
+                    Text("7 Days").tag(7)
+                    Text("30 Days").tag(30)
                 }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+
+                recoverySection
+                sleepSection
+                trend("HRV", unit: "ms", color: Theme.mint, data: whoop.hrv(days: range))
+                trend("Resting Heart Rate", unit: "bpm", color: .red, data: whoop.rhr(days: range))
+                strainSection
+                workoutsSection
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
+            if HealthService.isAvailable { healthSection }
         }
-        .background(Color(.systemGroupedBackground))
+        .listSectionSpacing(.compact)
         .navigationTitle("Body")
         .refreshable { await whoop.refresh(force: true); await health.refresh() }
     }
 
-    private var topStats: some View {
-        let r = whoop.todayRecovery?.score
-        let rec = r?.recoveryScore
-        return HStack(spacing: 10) {
-            tile("Recovery", rec.map { "\(Int($0))%" } ?? "–", Theme.recoveryColor(rec))
-            tile("Strain", whoop.currentCycle?.score?.strain.map { String(format: "%.1f", $0) } ?? "–", Theme.strain)
-            tile("Sleep", whoop.lastSleep?.score?.sleepPerformancePercentage.map { "\(Int($0))%" } ?? "–", Theme.sleep)
-        }
-    }
-
-    private func tile(_ t: String, _ v: String, _ c: Color) -> some View {
-        VStack(spacing: 4) {
+    private func top(_ t: String, _ v: String, _ c: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(.system(.title2, design: .rounded).weight(.semibold)).foregroundStyle(c).monospacedDigit()
             Text(t).font(.caption).foregroundStyle(.secondary)
-            Text(v).font(.title2.bold().monospacedDigit()).foregroundStyle(c)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private var recoveryChart: some View {
+    private var recoverySection: some View {
         let data = whoop.recoveries(days: range)
         let avg = data.isEmpty ? 0 : data.map(\.value).reduce(0, +) / Double(data.count)
-        return Card {
-            SectionTitle(title: "Recovery", systemImage: "heart.text.square", trailing: AnyView(Text("avg \(Int(avg))%").font(.subheadline).foregroundStyle(.secondary)))
+        return Section {
             if data.isEmpty { Text("No data yet").foregroundStyle(.secondary) } else {
                 Chart(data, id: \.date) { p in
                     BarMark(x: .value("Day", p.date, unit: .day), y: .value("Recovery", p.value))
-                        .foregroundStyle(Theme.recoveryColor(p.value))
+                        .foregroundStyle(Theme.recoveryColor(p.value).gradient)
                         .cornerRadius(4)
                 }
                 .chartYScale(domain: 0...100)
-                .frame(height: 150)
+                .frame(height: 160)
+                .padding(.vertical, 6)
             }
-        }
+        } header: { Text("Recovery") } footer: { if !data.isEmpty { Text("Average \(Int(avg))%") } }
     }
 
-    private var sleepCard: some View {
-        Card {
-            SectionTitle(title: "Last sleep", systemImage: "moon.zzz.fill")
+    private var sleepSection: some View {
+        Section("Sleep") {
             if let s = whoop.lastSleep, let st = s.score?.stageSummary {
                 let awake = st.totalAwakeTimeMilli ?? 0, light = st.totalLightSleepTimeMilli ?? 0
                 let deep = st.totalSlowWaveSleepTimeMilli ?? 0, rem = st.totalRemSleepTimeMilli ?? 0
                 let total = max(awake + light + deep + rem, 1)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(Fmt.duration(ms: s.asleepMilli)).font(.title.bold())
-                    if let need = s.neededMilli { Text("of \(Fmt.duration(ms: need)) needed").foregroundStyle(.secondary) }
-                    Spacer()
-                    Text("\(Fmt.time.string(from: s.start)) – \(Fmt.time.string(from: s.end))").font(.caption).foregroundStyle(.secondary)
-                }
-                GeometryReader { geo in
-                    HStack(spacing: 2) {
-                        stage(awake / total, Color.gray.opacity(0.5), geo.size.width)
-                        stage(light / total, Theme.sleep.opacity(0.45), geo.size.width)
-                        stage(deep / total, Theme.sleep, geo.size.width)
-                        stage(rem / total, Color(hex: "4C3FC2"), geo.size.width)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(Fmt.duration(ms: s.asleepMilli)).font(.system(.title, design: .rounded).weight(.semibold))
+                        if let need = s.neededMilli { Text("of \(Fmt.duration(ms: need)) needed").foregroundStyle(.secondary) }
+                        Spacer()
+                    }
+                    GeometryReader { geo in
+                        HStack(spacing: 2) {
+                            Rectangle().fill(Color.gray.opacity(0.5)).frame(width: max(0, geo.size.width * awake / total - 2))
+                            Rectangle().fill(Theme.sleep.opacity(0.45)).frame(width: max(0, geo.size.width * light / total - 2))
+                            Rectangle().fill(Theme.sleep).frame(width: max(0, geo.size.width * deep / total - 2))
+                            Rectangle().fill(Color(hex: "4C3FC2")).frame(width: max(0, geo.size.width * rem / total - 2))
+                        }
+                    }
+                    .frame(height: 12)
+                    .clipShape(Capsule())
+                    HStack {
+                        legend("Awake", awake, Color.gray.opacity(0.5))
+                        legend("Light", light, Theme.sleep.opacity(0.45))
+                        legend("Deep", deep, Theme.sleep)
+                        legend("REM", rem, Color(hex: "4C3FC2"))
                     }
                 }
-                .frame(height: 14)
-                .clipShape(Capsule())
-                HStack {
-                    legend("Awake", awake, Color.gray.opacity(0.5))
-                    legend("Light", light, Theme.sleep.opacity(0.45))
-                    legend("Deep", deep, Theme.sleep)
-                    legend("REM", rem, Color(hex: "4C3FC2"))
-                }
-                HStack(spacing: 16) {
-                    if let e = s.score?.sleepEfficiencyPercentage { Label("Efficiency \(Int(e))%", systemImage: "gauge.medium") }
-                    if let rr = s.score?.respiratoryRate { Label(String(format: "%.1f rpm", rr), systemImage: "lungs.fill") }
-                    if let sp = whoop.todayRecovery?.score?.spo2Percentage { Label("SpO₂ \(Int(sp))%", systemImage: "drop.fill") }
-                }
-                .font(.caption).foregroundStyle(.secondary)
+                .padding(.vertical, 6)
+                LabeledContent("Bedtime", value: "\(Fmt.time.string(from: s.start)) – \(Fmt.time.string(from: s.end))")
+                if let e = s.score?.sleepEfficiencyPercentage { LabeledContent("Efficiency", value: "\(Int(e))%") }
+                if let rr = s.score?.respiratoryRate { LabeledContent("Respiratory rate", value: String(format: "%.1f rpm", rr)) }
+                if let sp = whoop.todayRecovery?.score?.spo2Percentage { LabeledContent("Blood oxygen", value: "\(Int(sp))%") }
             } else {
                 Text("No scored sleep yet").foregroundStyle(.secondary)
             }
@@ -122,13 +119,10 @@ struct BodyView: View {
                     BarMark(x: .value("Day", p.date, unit: .day), y: .value("Hours", p.value))
                         .foregroundStyle(Theme.sleep.gradient).cornerRadius(4)
                 }
-                .frame(height: 110)
+                .frame(height: 120)
+                .padding(.vertical, 6)
             }
         }
-    }
-
-    private func stage(_ frac: Double, _ c: Color, _ w: CGFloat) -> some View {
-        Rectangle().fill(c).frame(width: max(0, w * frac - 2))
     }
 
     private func legend(_ t: String, _ ms: Double, _ c: Color) -> some View {
@@ -139,75 +133,72 @@ struct BodyView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func trendChart(title: String, unit: String, icon: String, color: Color, data: [(date: Date, value: Double)]) -> some View {
+    private func trend(_ title: String, unit: String, color: Color, data: [(date: Date, value: Double)]) -> some View {
         let avg = data.isEmpty ? 0 : data.map(\.value).reduce(0, +) / Double(data.count)
-        return Card {
-            SectionTitle(title: title, systemImage: icon, trailing: AnyView(Text("avg \(Int(avg)) \(unit)").font(.subheadline).foregroundStyle(.secondary)))
+        return Section {
             if data.count < 2 { Text("Not enough data yet").foregroundStyle(.secondary) } else {
                 Chart(data, id: \.date) { p in
                     AreaMark(x: .value("Day", p.date), y: .value(title, p.value))
-                        .foregroundStyle(color.opacity(0.15).gradient)
+                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.3), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.catmullRom)
                     LineMark(x: .value("Day", p.date), y: .value(title, p.value))
                         .foregroundStyle(color)
+                        .lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round))
                         .interpolationMethod(.catmullRom)
-                    RuleMark(y: .value("Avg", avg)).foregroundStyle(.secondary.opacity(0.4)).lineStyle(StrokeStyle(dash: [4, 4]))
+                    RuleMark(y: .value("Average", avg)).foregroundStyle(.secondary.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
                 .chartYScale(domain: .automatic(includesZero: false))
-                .frame(height: 130)
+                .frame(height: 140)
+                .padding(.vertical, 6)
             }
-        }
+        } header: { Text(title) } footer: { if data.count >= 2 { Text("Average \(Int(avg)) \(unit)") } }
     }
 
-    private var strainChart: some View {
+    private var strainSection: some View {
         let data = whoop.strain(days: range)
-        return Card {
-            SectionTitle(title: "Strain", systemImage: "flame.fill")
+        return Section("Strain") {
             if data.isEmpty { Text("No data yet").foregroundStyle(.secondary) } else {
                 Chart(data, id: \.date) { p in
                     BarMark(x: .value("Day", p.date, unit: .day), y: .value("Strain", p.value))
                         .foregroundStyle(Theme.strain.gradient).cornerRadius(4)
                 }
                 .chartYScale(domain: 0...21)
-                .frame(height: 120)
+                .frame(height: 130)
+                .padding(.vertical, 6)
             }
         }
     }
 
-    private var workoutsCard: some View {
-        let list = whoop.recentWorkouts.prefix(8)
-        return Card {
-            SectionTitle(title: "WHOOP workouts", systemImage: "figure.run")
+    private var workoutsSection: some View {
+        let list = Array(whoop.recentWorkouts.prefix(8))
+        return Section("WHOOP Workouts") {
             if list.isEmpty { Text("None recently").foregroundStyle(.secondary) }
-            ForEach(Array(list)) { w in
+            ForEach(list) { w in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(w.displayName).font(.subheadline.weight(.semibold))
-                        Text("\(Fmt.relativeDay(w.start)) · \(Fmt.duration(seconds: w.end.timeIntervalSince(w.start)))").font(.caption).foregroundStyle(.secondary)
+                        Text(w.displayName)
+                        Text("\(Fmt.relativeDay(w.start)) · \(Fmt.duration(seconds: w.end.timeIntervalSince(w.start)))").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if let s = w.score?.strain {
-                        Text(String(format: "%.1f", s)).font(.headline.monospacedDigit()).foregroundStyle(Theme.strain)
+                        Text(String(format: "%.1f", s)).font(.system(.headline, design: .rounded)).monospacedDigit().foregroundStyle(Theme.strain)
                     }
-                    if let c = w.calories { Text("\(Int(c)) cal").font(.caption).foregroundStyle(.secondary) }
                 }
             }
         }
     }
 
-    private var healthCard: some View {
-        Card {
-            SectionTitle(title: "Apple Health", systemImage: "heart.fill")
+    private var healthSection: some View {
+        Section("Apple Health") {
             if health.isAuthorized {
-                HStack(spacing: 20) {
-                    VStack(alignment: .leading) { Text("Steps").font(.caption).foregroundStyle(.secondary); Text(health.stepsToday.map { Fmt.number($0) } ?? "–").font(.title3.bold()) }
-                    VStack(alignment: .leading) { Text("Active energy").font(.caption).foregroundStyle(.secondary); Text(health.activeEnergyToday.map { "\(Int($0)) kcal" } ?? "–").font(.title3.bold()) }
-                }
+                LabeledContent("Steps today", value: health.stepsToday.map { Fmt.number($0) } ?? "–")
+                LabeledContent("Active energy", value: health.activeEnergyToday.map { "\(Int($0)) kcal" } ?? "–")
                 if health.steps7.count > 1 {
                     Chart(health.steps7, id: \.date) { p in
                         BarMark(x: .value("Day", p.date, unit: .day), y: .value("Steps", p.value)).foregroundStyle(Theme.mint.gradient).cornerRadius(4)
                     }
-                    .frame(height: 100)
+                    .frame(height: 110)
+                    .padding(.vertical, 6)
                 }
             } else {
                 Button("Connect Apple Health") { Task { await health.requestAccess() } }

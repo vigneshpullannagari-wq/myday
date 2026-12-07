@@ -72,8 +72,8 @@ enum NotificationService {
                 if !due.isEmpty { parts.append("\(due.count) due today") }
                 let study = events.filter { $0.isStudy && $0.start.isSameDay(as: day) }
                 if !study.isEmpty { parts.append("\(study.count) study \(study.count == 1 ? "block" : "blocks")") }
-                let body = parts.isEmpty ? "Tap to see your recovery and today's plan." : parts.joined(separator: " · ") + ". Tap for your recovery and full briefing."
-                add("morning.\(offset)", "Good morning, \(Prefs.userName) ☀️", body, at)
+                let body = parts.isEmpty ? "Your recovery and plan for today." : parts.joined(separator: " · ")
+                add("morning.\(offset)", "Good morning, \(Prefs.userName)", body, at)
             }
         }
 
@@ -87,12 +87,12 @@ enum NotificationService {
                     let left = habits.filter { !$0.isComplete(on: now) }.count
                     let dueLeft = tasks.filter { $0.due?.isSameDay(as: now) ?? false }.count
                     var parts: [String] = []
-                    if dueLeft > 0 { parts.append("\(dueLeft) task\(dueLeft == 1 ? "" : "s") still due today") }
+                    if dueLeft > 0 { parts.append("\(dueLeft) to-do\(dueLeft == 1 ? "" : "s") due today") }
                     if left > 0 { parts.append("\(left) habit\(left == 1 ? "" : "s") left") }
-                    let body = parts.isEmpty ? "Everything's done. Wind down and hit your bedtime 🌙" : parts.joined(separator: ", ") + ". Wrap up, then wind down."
+                    let body = parts.isEmpty ? "Everything is done for today." : parts.joined(separator: " · ")
                     add("evening.0", "Evening wrap-up", body, at)
                 } else {
-                    add("evening.\(offset)", "Evening wrap-up", "Check off today's habits and tasks, then wind down 🌙", at)
+                    add("evening.\(offset)", "Evening wrap-up", "Review today's habits and to-dos.", at)
                 }
             }
         }
@@ -120,7 +120,7 @@ enum NotificationService {
             let soon = events.filter { $0.start > now && $0.start < now.adding(days: 7) }.sorted { $0.start < $1.start }
             for e in soon.prefix(12) {
                 if e.isStudy {
-                    add("study.\(e.id.uuidString)", "Study time 📚", "\(e.subject ?? e.title) · \(e.minutes) min. Open My Day to start the timer.", e.start)
+                    add("study.\(e.id.uuidString)", "Study: \(e.subject ?? e.title)", "\(e.minutes) min session starting now", e.start)
                 } else {
                     add("event.\(e.id.uuidString)", e.title, "Starts at \(Fmt.time.string(from: e.start))", e.start.addingTimeInterval(-15 * 60))
                 }

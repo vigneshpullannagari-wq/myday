@@ -103,26 +103,23 @@ struct LockScreenView: View {
     var body: some View {
         ZStack {
             Rectangle().fill(.background).ignoresSafeArea()
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 Spacer()
-                ZStack {
-                    Ring(progress: 0.78, color: Theme.accent, lineWidth: 12).frame(width: 84, height: 84)
-                    Circle().fill(Theme.mint).frame(width: 22, height: 22)
-                }
-                Text("My Day").font(.largeTitle.bold())
-                Text("Locked").foregroundStyle(.secondary)
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 34, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .symbolEffect(.bounce, value: lock.isAuthenticating)
+                Text("My Day is Locked").font(.title3.weight(.semibold))
                 Spacer()
                 Button {
                     Task { await lock.unlock() }
                 } label: {
-                    Label("Unlock with \(lock.biometryName)", systemImage: lock.biometryName == "Face ID" ? "faceid" : "lock.open.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                    Text("Unlock with \(lock.biometryName)").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .controlSize(.large)
-                .padding(.horizontal, 32)
+                .padding(.horizontal, 40)
                 .padding(.bottom, 40)
             }
         }

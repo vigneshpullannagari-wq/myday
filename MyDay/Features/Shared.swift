@@ -19,9 +19,10 @@ struct TaskRow: View {
                 }
             } label: {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(task.isDone ? Theme.good : (task.isHigh ? Theme.accent : .secondary))
+                    .font(.title2.weight(.light))
+                    .foregroundStyle(task.isDone ? Color.accentColor : (task.isHigh ? Color.orange : Color(.tertiaryLabel)))
                     .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, value: task.isDone)
             }
             .buttonStyle(.plain)
             .sensoryFeedback(.success, trigger: task.isDone)
@@ -34,13 +35,12 @@ struct TaskRow: View {
                 HStack(spacing: 6) {
                     if showSubject, let s = task.subject { SubjectChip(subject: s) }
                     if let due = task.due {
-                        Label(dueText(due), systemImage: "calendar")
+                        Text(dueText(due))
                             .font(.caption)
-                            .foregroundStyle(task.isOverdue ? Theme.bad : .secondary)
-                            .labelStyle(.titleOnly)
+                            .foregroundStyle(task.isOverdue ? Color.red : .secondary)
                     }
                     if task.isHigh && !task.isDone {
-                        Image(systemName: "flag.fill").font(.caption2).foregroundStyle(Theme.accent)
+                        Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.orange)
                     }
                 }
             }
@@ -59,13 +59,10 @@ struct TaskRow: View {
 struct SubjectChip: View {
     let subject: String
     var body: some View {
-        let c = Color(hex: SubjectStyle.colorHex(subject))
-        Text(SubjectStyle.short(subject))
-            .font(.caption2.weight(.semibold))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .foregroundStyle(c)
-            .background(c.opacity(0.15), in: Capsule())
+        HStack(spacing: 4) {
+            Circle().fill(Color(hex: SubjectStyle.colorHex(subject))).frame(width: 6, height: 6)
+            Text(SubjectStyle.short(subject)).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -309,20 +306,17 @@ struct EventRow: View {
     var body: some View {
         let color = event.isStudy ? Color(hex: SubjectStyle.colorHex(event.subject)) : Theme.strain
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 38)
+            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 36)
             VStack(alignment: .leading, spacing: 2) {
-                Text(event.isStudy ? (event.title == event.subject ? "Study · \(SubjectStyle.short(event.subject ?? ""))" : event.title) : event.title)
-                    .font(.subheadline.weight(.semibold))
+                Text(event.isStudy ? (event.title == event.subject ? "\(SubjectStyle.short(event.subject ?? "")) study" : event.title) : event.title)
                     .lineLimit(1)
                 HStack(spacing: 6) {
                     Text("\(Fmt.time.string(from: event.start)) – \(Fmt.time.string(from: event.end))")
                     if event.isStudy, let s = event.subject, event.title != s { Text("·"); Text(SubjectStyle.short(s)) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(.secondary)
             }
             Spacer()
-            Image(systemName: event.isStudy ? SubjectStyle.icon(event.subject) : "calendar")
-                .foregroundStyle(color)
         }
     }
 }
@@ -354,14 +348,16 @@ struct MonthGrid: View {
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(Fmt.monthYear.string(from: month)).font(.title3.bold())
+                Text(Fmt.monthYear.string(from: month)).font(.headline)
                 Spacer()
                 Button { withAnimation(.snappy) { month = month.adding(months: -1) } } label: {
-                    Image(systemName: "chevron.left").frame(width: 32, height: 32)
+                    Image(systemName: "chevron.left").font(.body.weight(.semibold)).frame(width: 36, height: 32)
                 }
+                .buttonStyle(.borderless)
                 Button { withAnimation(.snappy) { month = month.adding(months: 1) } } label: {
-                    Image(systemName: "chevron.right").frame(width: 32, height: 32)
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).frame(width: 36, height: 32)
                 }
+                .buttonStyle(.borderless)
             }
             HStack(spacing: 0) {
                 ForEach(Array(symbols.enumerated()), id: \.offset) { _, s in
@@ -389,16 +385,15 @@ struct MonthGrid: View {
         let isToday = day.isSameDay(as: Date())
         let colors = Array(dots(day).prefix(3))
         return Button {
-            withAnimation(.snappy) { selected = day }
+            withAnimation(.snappy(duration: 0.25)) { selected = day }
         } label: {
             VStack(spacing: 3) {
                 Text("\(cal.component(.day, from: day))")
-                    .font(.callout.weight(isToday || isSel ? .bold : .regular))
-                    .foregroundStyle(isSel ? Color.white : (isToday ? Theme.accent : .primary))
-                    .frame(width: 32, height: 32)
+                    .font(.system(.body, design: .rounded).weight(isToday || isSel ? .semibold : .regular))
+                    .foregroundStyle(isSel ? (isToday ? Color.white : Color(.systemBackground)) : (isToday ? Color.accentColor : .primary))
+                    .frame(width: 34, height: 34)
                     .background {
-                        if isSel { Circle().fill(Theme.accent) }
-                        else if isToday { Circle().stroke(Theme.accent.opacity(0.5), lineWidth: 1.5) }
+                        if isSel { Circle().fill(isToday ? Color.accentColor : Color.primary) }
                     }
                 HStack(spacing: 3) {
                     ForEach(Array(colors.enumerated()), id: \.offset) { _, c in

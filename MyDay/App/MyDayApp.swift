@@ -48,4 +48,6 @@ final class AppRouter {
     var showStudyTimer = false
     var showQuickAddTask = false
     var showAddExpense = false
+    /// "money" | "body" | "habits" — opens a page inside More.
+    var moreDestination: String? = nil
 }

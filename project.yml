@@ -2,7 +2,7 @@ name: MyDay
 options:
   bundleIdPrefix: com.vignesh
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
   xcodeVersion: "16.0"
   createIntermediateGroups: true
   fileTypes:
@@ -13,7 +13,7 @@ settings:
     DEVELOPMENT_TEAM: ""
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1"
-    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
 targets:
   MyDay:
     type: application
