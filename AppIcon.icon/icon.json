@@ -1,0 +1,19 @@
+{
+  "fill-specializations" : [
+    { "value" : { "solid" : "display-p3:0.97000,0.96000,0.94000,1.00000" } },
+    { "appearance" : "dark", "value" : { "solid" : "display-p3:0.06000,0.06000,0.08000,1.00000" } }
+  ],
+  "groups" : [
+    {
+      "layers" : [ { "image-name" : "Ring.svg", "name" : "Ring" } ],
+      "shadow" : { "kind" : "layer-color", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.25 }
+    },
+    {
+      "layers" : [ { "image-name" : "Dot.svg", "name" : "Dot" } ],
+      "shadow" : { "kind" : "layer-color", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.25 }
+    }
+  ],
+  "supported-platforms" : { "circles" : [ "watchOS" ], "squares" : "shared" }
+}

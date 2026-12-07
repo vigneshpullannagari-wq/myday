@@ -1,0 +1,127 @@
+# Builds UNSIGNED My Day IPAs on GitHub's free macOS machines.
+# SideStore signs them with your own Apple ID when you install.
+#
+# Two files are produced:
+#   MyDay.ipa           – full version (WHOOP + Apple Health)
+#   MyDay-NoHealth.ipa  – same app without Apple Health, in case your
+#                         free Apple ID can't sign the Health permission
+#
+# Run: GitHub → Actions → "Build IPA" → Run workflow (or just push to main).
+
+name: Build IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-ipa
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: |
+          xcodebuild -version
+          xcodegen generate
+
+      - name: Build (with Apple Health)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MyDay.xcodeproj \
+            -scheme MyDay \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-health \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) HEALTHKIT' \
+            build 2>&1 | tee build-health.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build-health/Build/Products/Release-iphoneos/MyDay.app
+
+      - name: Build (no Apple Health)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project MyDay.xcodeproj \
+            -scheme MyDay \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-plain \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build 2>&1 | tee build-plain.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build-plain/Build/Products/Release-iphoneos/MyDay.app
+
+      - name: Package IPAs
+        run: |
+          package() {
+            local app="$1" ent="$2" out="$3"
+            rm -rf Payload && mkdir Payload
+            cp -R "$app" Payload/
+            # Ad-hoc sign so the entitlements travel with the app; SideStore re-signs with your Apple ID.
+            codesign --force --sign - --entitlements "$ent" Payload/MyDay.app
+            zip -qry "$out" Payload
+            shasum -a 256 "$out" | tee "$out.sha256"
+          }
+          package build-health/Build/Products/Release-iphoneos/MyDay.app MyDay/Resources/HealthKit.entitlements MyDay.ipa
+          package build-plain/Build/Products/Release-iphoneos/MyDay.app MyDay/Resources/Plain.entitlements MyDay-NoHealth.ipa
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build-health.log
+            build-plain.log
+          if-no-files-found: ignore
+
+      - name: Save IPAs as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyDay-ipa
+          path: |
+            MyDay.ipa
+            MyDay-NoHealth.ipa
+            *.sha256
+
+      - name: Publish "Latest build" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Latest build
+          body: |
+            Unsigned My Day IPAs built from commit ${{ github.sha }}.
+            Install **MyDay.ipa** with SideStore. If it won't install (Apple Health permission), use **MyDay-NoHealth.ipa**.
+          prerelease: true
+          make_latest: false
+          files: |
+            MyDay.ipa
+            MyDay-NoHealth.ipa
+            MyDay.ipa.sha256
+            MyDay-NoHealth.ipa.sha256
