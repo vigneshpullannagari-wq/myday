@@ -88,10 +88,9 @@ struct GlassMetric: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Label {
+            HStack(spacing: 4) {
+                Image(systemName: icon).font(.caption2.weight(.semibold)).foregroundStyle(color)
                 Text(label).font(.caption).foregroundStyle(.secondary)
-            } icon: {
-                Image(systemName: icon).font(.caption).foregroundStyle(color)
             }
             Text(value)
                 .font(.system(.title3, design: .rounded).weight(.semibold))

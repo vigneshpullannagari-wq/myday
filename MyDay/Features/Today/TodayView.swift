@@ -148,6 +148,7 @@ struct TodayView: View {
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                 }
+                .tint(.primary)
             }
         } header: { Text("Today") }
     }
