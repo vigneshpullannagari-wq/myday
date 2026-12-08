@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyDue) private var notifyDue = true
     @AppStorage(Prefs.notifyStudy) private var notifyStudy = true
     @AppStorage(Prefs.notifyScreen) private var notifyScreen = true
+    @AppStorage(Prefs.appearance) private var appearance = "light"
     @AppStorage(Prefs.restSeconds) private var restSeconds = 120
     @AppStorage(Prefs.weightStep) private var weightStep = 2.5
     @State private var whoop = WhoopService.shared
@@ -50,6 +51,14 @@ struct SettingsView: View {
                     .foregroundStyle(.primary)
                 }
             } header: { Text("Connections") }
+
+            Section("Appearance") {
+                Picker("Theme", selection: $appearance) {
+                    Text("Light").tag("light")
+                    Text("Match iPhone").tag("system")
+                    Text("Dark").tag("dark")
+                }
+            }
 
             Section {
                 Toggle(isOn: $appLock) { Label("Lock with \(AppLock.shared.biometryName)", systemImage: "faceid") }

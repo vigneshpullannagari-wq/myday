@@ -36,7 +36,7 @@ struct WorkoutSessionView: View {
                         Button("Discard Workout", role: .destructive) { confirmDiscard = true }
                     }
                 }
-                .listSectionSpacing(.compact)
+                .listSectionSpacing(24)
                 .scrollDismissesKeyboard(.interactively)
                 .onChange(of: current?.id) { _, id in
                     if let id { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) } }

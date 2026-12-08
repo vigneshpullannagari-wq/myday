@@ -36,7 +36,7 @@ struct SchoolView: View {
 
                 if mode == .todo { todoSections } else { calendarSections }
             }
-            .listSectionSpacing(.compact)
+            .listSectionSpacing(24)
             .navigationTitle(subjectFilter.map(SubjectStyle.short) ?? "School")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { filterMenu }

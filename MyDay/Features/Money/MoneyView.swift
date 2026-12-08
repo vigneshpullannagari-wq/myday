@@ -132,7 +132,7 @@ struct MoneyView: View {
                     }
                 } header: { Text("Recent") }
             }
-            .listSectionSpacing(.compact)
+            .listSectionSpacing(24)
             .navigationTitle("Money")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -165,10 +165,10 @@ struct MoneyView: View {
         Button(action: action) {
             VStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(color)
-                    .frame(width: 42, height: 42)
-                    .background(color.opacity(0.14), in: Circle())
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 46, height: 46)
+                    .background(Theme.accent.opacity(0.10), in: Circle())
                 Text(title).font(.caption.weight(.medium)).foregroundStyle(.primary)
             }
             .frame(maxWidth: .infinity)

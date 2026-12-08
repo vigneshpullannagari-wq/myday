@@ -21,7 +21,7 @@ struct HealthView: View {
                 habitsSection
                 screenSection
             }
-            .listSectionSpacing(.compact)
+            .listSectionSpacing(24)
             .navigationTitle("Health")
             .refreshable { await whoop.refresh(force: true) }
             .sheet(isPresented: $showScreen) { ScreenTimeSheet() }

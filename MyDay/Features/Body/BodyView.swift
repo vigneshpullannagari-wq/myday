@@ -46,7 +46,7 @@ struct BodyView: View {
             }
             if HealthService.isAvailable { healthSection }
         }
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(24)
         .navigationTitle("Body")
         .refreshable { await whoop.refresh(force: true); await health.refresh() }
     }

@@ -40,7 +40,7 @@ struct HabitsView: View {
                 }
             }
         }
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(24)
         .navigationTitle("Habits")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { EditButton() }

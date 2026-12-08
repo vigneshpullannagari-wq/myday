@@ -10,6 +10,7 @@ struct DayPlanList: View {
     var compact = false
     var onEditTask: (TaskItem) -> Void
     var onEditEvent: (PlanEvent) -> Void
+    var onAdd: (() -> Void)? = nil
 
     enum Entry: Identifiable {
         case task(TaskItem), event(PlanEvent)
@@ -48,8 +49,7 @@ struct DayPlanList: View {
         }
         Section {
             if timed.isEmpty && anytime.isEmpty {
-                Text(day.isSameDay(as: Date()) ? "Nothing planned yet. Type below, like \"gym 6pm\" or \"call dad\"." : "Nothing planned")
-                    .foregroundStyle(.secondary)
+                Text("Nothing planned yet").foregroundStyle(.secondary)
             }
             ForEach(timed) { entry in
                 switch entry {
@@ -62,8 +62,11 @@ struct DayPlanList: View {
                     .listRowSeparator(.hidden, edges: .bottom)
             }
             ForEach(anytime) { t in taskRow(t, showTime: false) }
+            if let onAdd {
+                Button { onAdd() } label: { Label("Add to Plan", systemImage: "plus.circle.fill") }
+            }
         } header: {
-            if !compact { Text(day.formatted(.dateTime.weekday(.wide).day().month(.wide))) }
+            Text(compact ? "Your Day" : day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
         }
     }
 
@@ -135,19 +138,21 @@ struct DayPlannerView: View {
     @State var day: Date = Date()
     @State private var editingTask: TaskItem?
     @State private var editingEvent: PlanEvent?
+    @State private var adding = false
 
     var body: some View {
         List {
             Section {
                 weekStrip
             }
-            DayPlanList(day: day, tasks: tasks, events: events, onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 })
+            DayPlanList(day: day, tasks: tasks, events: events, onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 }, onAdd: { adding = true })
         }
-        .listSectionSpacing(.compact)
+        .listSectionSpacing(24)
         .navigationTitle("Planner")
         .safeAreaInset(edge: .bottom) { CommandBar(day: day, placeholder: "Plan \(Fmt.relativeDay(day).lowercased()): \"revise econ 4-5:30\"") }
         .sheet(item: $editingTask) { TaskEditorSheet(existing: $0) }
         .sheet(item: $editingEvent) { EventEditorSheet(existing: $0) }
+        .sheet(isPresented: $adding) { PlanItemSheet(day: day) }
     }
 
     private var weekStrip: some View {
@@ -280,5 +285,85 @@ struct ScreenTimeSheet: View {
             }
         }
         .presentationDetents([.height(340)])
+    }
+}
+
+// MARK: - Add to plan (optional time slot)
+
+struct PlanItemSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    var day: Date
+    @State private var title = ""
+    @State private var date = Date()
+    @State private var hasSlot = false
+    @State private var start = Date()
+    @State private var end = Date()
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What do you need to do?", text: $title, axis: .vertical)
+                        .font(.title3)
+                        .focused($focused)
+                }
+                Section {
+                    DatePicker("Day", selection: $date, displayedComponents: .date)
+                    Toggle(isOn: $hasSlot.animation(.snappy)) {
+                        Label("Time slot", systemImage: "clock")
+                    }
+                    if hasSlot {
+                        DatePicker("From", selection: $start, displayedComponents: .hourAndMinute)
+                        DatePicker("To", selection: $end, in: start..., displayedComponents: .hourAndMinute)
+                        HStack(spacing: 8) {
+                            ForEach([15, 30, 60, 90, 120], id: \.self) { m in
+                                Button(m < 60 ? "\(m)m" : "\(m / 60)\(m % 60 == 0 ? "" : ".5")h") { end = start.addingTimeInterval(Double(m * 60)) }
+                                    .buttonStyle(.bordered).buttonBorderShape(.capsule).font(.footnote)
+                            }
+                        }
+                    }
+                } footer: {
+                    Text(hasSlot ? "Shows on your day's timeline with a reminder." : "No time: it goes under Anytime for that day.")
+                }
+            }
+            .navigationTitle("Add to Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") { save() }.fontWeight(.semibold)
+                        .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                date = day
+                let cal = Calendar.current
+                let base = day.isSameDay(as: Date()) ? (cal.nextDate(after: Date(), matching: DateComponents(minute: 0), matchingPolicy: .nextTime) ?? Date()) : (cal.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day)
+                start = base
+                end = base.addingTimeInterval(3600)
+                focused = true
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        let cal = Calendar.current
+        func onDay(_ t: Date) -> Date {
+            let c = cal.dateComponents([.hour, .minute], from: t)
+            return cal.date(bySettingHour: c.hour ?? 9, minute: c.minute ?? 0, second: 0, of: date) ?? date
+        }
+        let parsed = CommandParser.subject(in: title.lowercased())
+        let t = TaskItem(title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                         due: hasSlot ? onDay(start) : date.startOfDay.addingTimeInterval(12 * 3600),
+                         hasTime: hasSlot)
+        if hasSlot { t.endDue = onDay(end) }
+        _ = parsed
+        context.insert(t)
+        try? context.save()
+        NotificationService.rescheduleAll(context: context)
+        dismiss()
     }
 }

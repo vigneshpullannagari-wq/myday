@@ -19,7 +19,7 @@ struct TodayView: View {
     @State private var sheet: SheetKind?
     @AppStorage(Prefs.monthlyBudget) private var monthlyBudget = 8000.0
 
-    enum SheetKind: String, Identifiable { case settings, calendar, screenTime, protein; var id: String { rawValue } }
+    enum SheetKind: String, Identifiable { case settings, calendar, screenTime, protein, addPlan; var id: String { rawValue } }
 
     private var activeHabits: [Habit] { habits.filter { !$0.isArchived } }
     private var recovery: Double? { whoop.todayRecovery?.score?.recoveryScore }
@@ -35,28 +35,24 @@ struct TodayView: View {
                     } header: { Text("Right Now") }
                 }
                 DayPlanList(day: Date(), tasks: tasks, events: events, compact: true,
-                            onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 })
-                    .environment(\.defaultMinListHeaderHeight, 0)
-                Section {
-                    NavigationLink { DayPlannerView() } label: { Label("Plan Another Day", systemImage: "calendar.day.timeline.left") }
-                }
+                            onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 },
+                            onAdd: { sheet = .addPlan })
                 glanceSection
-                if !activeHabits.isEmpty { habitsSection }
-                Section {
-                    NavigationLink { NotesView() } label: { Label("Notes", systemImage: "note.text") }
-                    NavigationLink { WeeklyReviewView() } label: { Label("Weekly Review", systemImage: "chart.bar.xaxis") }
-                }
             }
-            .listSectionSpacing(.compact)
-            .scrollContentBackground(.hidden)
-            .background(AmbientBackground(tint: whoop.isConnected ? Theme.recoveryColor(recovery) : Theme.accent))
+            .listSectionSpacing(24)
             .safeAreaInset(edge: .bottom) { CommandBar() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { sheet = .settings } label: { Image(systemName: "person.crop.circle") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { sheet = .calendar } label: { Image(systemName: "calendar") }
+                    Menu {
+                        Button { sheet = .addPlan } label: { Label("Add to Plan", systemImage: "plus") }
+                        Button { sheet = .calendar } label: { Label("Calendar", systemImage: "calendar") }
+                        NavigationLink { DayPlannerView() } label: { Label("Plan Another Day", systemImage: "calendar.day.timeline.left") }
+                        NavigationLink { NotesView() } label: { Label("Notes", systemImage: "note.text") }
+                        NavigationLink { WeeklyReviewView() } label: { Label("Weekly Review", systemImage: "chart.bar.xaxis") }
+                    } label: { Image(systemName: "ellipsis") }
                 }
             }
             .refreshable {
@@ -73,6 +69,7 @@ struct TodayView: View {
                 case .calendar: CalendarTabView()
                 case .screenTime: ScreenTimeSheet()
                 case .protein: ProteinSheet().presentationDetents([.medium, .large])
+                case .addPlan: PlanItemSheet(day: Date())
                 }
             }
         }
@@ -94,6 +91,7 @@ struct TodayView: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.top, 4)
+        .padding(.bottom, 4)
         .clearRow()
     }
 
@@ -190,7 +188,7 @@ struct TodayView: View {
                                       detail: "\(Fmt.money(spent - expected)) over pace this month", actionTitle: "View", action: { router.tab = .money }))
             }
         }
-        return Array(out.prefix(5))
+        return Array(out.prefix(3))
     }
 
     // MARK: Glance
@@ -198,7 +196,7 @@ struct TodayView: View {
     private var glanceSection: some View {
         let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
         let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: Date()) }.reduce(0) { $0 + $1.amount }
-        return Section("At a Glance") {
+        return Section {
             Button { router.tab = .health } label: {
                 HStack(spacing: 14) {
                     ZStack {
@@ -270,7 +268,7 @@ struct SuggestionRow: View {
                 Button(t) { tapped += 1; withAnimation { a() } }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
-                    .tint(s.color)
+                    .tint(Theme.accent)
                     .font(.subheadline.weight(.semibold))
             }
         }

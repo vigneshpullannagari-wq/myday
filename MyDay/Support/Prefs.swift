@@ -20,6 +20,7 @@ enum Prefs {
     static let weightStep = "pref.weightStep"
     static let screenGoal = "pref.screenGoal"             // minutes
     static let notifyScreen = "pref.notify.screen"
+    static let appearance = "pref.appearance"             // "light" | "system" | "dark"
     static let didSeed = "pref.didSeed.v1"
     static let onboarded = "pref.onboarded.v1"
 
@@ -38,6 +39,7 @@ enum Prefs {
             restSeconds: 120,
             weightStep: 2.5,
             screenGoal: 180,
+            appearance: "light",
             notifyScreen: true
         ])
     }

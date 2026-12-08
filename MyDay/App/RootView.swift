@@ -9,6 +9,7 @@ struct RootView: View {
     @State private var whoop = WhoopService.shared
     @State private var timer = StudyTimer.shared
     @AppStorage(Prefs.onboarded) private var onboarded = false
+    @AppStorage(Prefs.appearance) private var appearance = "light"
 
     var body: some View {
         ZStack {
@@ -34,6 +35,8 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: lock.isLocked)
+        .preferredColorScheme(appearance == "dark" ? .dark : (appearance == "light" ? .light : nil))
+        .environment(\.defaultMinListRowHeight, 52)
         .fullScreenCover(isPresented: Binding(get: { !onboarded && !lock.isLocked }, set: { _ in })) {
             OnboardingView()
         }

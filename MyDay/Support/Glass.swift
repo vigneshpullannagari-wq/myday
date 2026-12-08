@@ -9,10 +9,10 @@ struct IconTile: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(Theme.accent)
             .frame(width: size, height: size)
-            .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
     }
 }
 

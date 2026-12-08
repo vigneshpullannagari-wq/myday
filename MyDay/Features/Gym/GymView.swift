@@ -29,7 +29,7 @@ struct GymView: View {
                 if !finished.isEmpty { historySection }
                 if !finished.isEmpty { progressSection }
             }
-            .listSectionSpacing(.compact)
+            .listSectionSpacing(24)
             .navigationTitle("Gym")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
