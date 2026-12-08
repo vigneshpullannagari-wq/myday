@@ -135,12 +135,12 @@ struct TodayView: View {
         let doneToday = sessions.contains { $0.isFinished && $0.start.isSameDay(as: now) }
         if let u = unfinished {
             out.append(Suggestion(id: "resume", icon: "figure.strengthtraining.traditional", color: .orange, title: "\(u.dayName) in progress",
-                                  detail: "\(u.doneSetCount) sets done", actionTitle: "Resume", action: { router.tab = .gym }))
+                                  detail: "\(u.doneSetCount) sets done", actionTitle: "Resume", action: { router.openGym() }))
         } else if !doneToday, let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }) {
             var detail = "\(w.sortedExercises.count) exercises · ~\(GymEngine.estimatedMinutes(w)) min"
             if let r = recovery { detail = r >= 67 ? "Recovery \(Int(r))%: push for progress" : (r >= 34 ? "Recovery \(Int(r))%: train as planned" : "Recovery \(Int(r))%: go lighter today") }
             out.append(Suggestion(id: "workout", icon: "dumbbell.fill", color: .orange, title: "\(w.name) today", detail: detail,
-                                  actionTitle: "Start", action: { router.pendingWorkoutID = w.id; router.tab = .gym }))
+                                  actionTitle: "Start", action: { router.pendingWorkoutID = w.id; router.openGym() }))
         }
 
         // Next study block within 2 hours
@@ -197,7 +197,7 @@ struct TodayView: View {
         let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
         let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: Date()) }.reduce(0) { $0 + $1.amount }
         return Section {
-            Button { router.tab = .health } label: {
+            Button { router.tab = .health; router.healthSegment = .body } label: {
                 HStack(spacing: 14) {
                     ZStack {
                         Ring(progress: (recovery ?? 0) / 100, color: Theme.recoveryColor(recovery), lineWidth: 5)
@@ -246,7 +246,7 @@ struct TodayView: View {
             HStack {
                 Text("Habits")
                 Spacer()
-                Button("See All") { router.tab = .health }.font(.subheadline).textCase(nil)
+                Button("See All") { router.tab = .habits }.font(.subheadline).textCase(nil)
             }
         }
     }

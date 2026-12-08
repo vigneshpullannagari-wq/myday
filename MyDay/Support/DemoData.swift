@@ -12,9 +12,10 @@ enum DemoData {
         guard let i = args.firstIndex(of: "-tab"), i + 1 < args.count else { return nil }
         switch args[i + 1] {
         case "school": return .school
-        case "gym": return .gym
+        case "gym": AppRouter.shared.healthSegment = .gym; return .health
         case "money": return .money
         case "health": return .health
+        case "habits": return .habits
         default: return .today
         }
     }

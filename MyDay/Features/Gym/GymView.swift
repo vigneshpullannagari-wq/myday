@@ -18,7 +18,7 @@ struct GymView: View {
     private var doneToday: WorkoutSession? { finished.first { $0.start.isSameDay(as: Date()) } }
 
     var body: some View {
-        NavigationStack {
+        Group {
             List {
                 if let u = unfinished { resumeSection(u) }
                 else if let today = scheduledToday, doneToday == nil { todaySection(today) }
@@ -30,7 +30,6 @@ struct GymView: View {
                 if !finished.isEmpty { progressSection }
             }
             .listSectionSpacing(24)
-            .navigationTitle("Gym")
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showTimers = true } label: { Image(systemName: "timer") }

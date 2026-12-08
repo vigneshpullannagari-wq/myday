@@ -38,7 +38,8 @@ enum AppContainer {
     }()
 }
 
-enum AppTab: Hashable { case today, school, gym, money, health }
+enum AppTab: Hashable { case today, school, health, money, habits }
+enum HealthSegment: String, CaseIterable { case body = "Body", gym = "Gym" }
 
 @MainActor
 @Observable
@@ -52,6 +53,9 @@ final class AppRouter {
     var moreDestination: String? = nil
     /// A workout the Gym tab should start when it next appears (from Today's "Start" button).
     var pendingWorkoutID: UUID? = nil
+    var healthSegment: HealthSegment = .body
+    /// Jump to the Gym part of Health.
+    func openGym() { tab = .health; healthSegment = .gym }
     /// Opens the in-progress workout (used by screenshots / deep links).
     var resumeSessionNow = false
 }

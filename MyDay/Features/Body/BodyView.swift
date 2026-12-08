@@ -20,14 +20,27 @@ struct BodyView: View {
                 }
             } else {
                 Section {
-                    HStack(spacing: 0) {
-                        top("Recovery", whoop.todayRecovery?.score?.recoveryScore.map { "\(Int($0))%" } ?? "–", Theme.recoveryColor(whoop.todayRecovery?.score?.recoveryScore))
-                        Divider()
-                        top("Strain", whoop.currentCycle?.score?.strain.map { String(format: "%.1f", $0) } ?? "–", Theme.strain)
-                        Divider()
-                        top("Sleep", whoop.lastSleep?.score?.sleepPerformancePercentage.map { "\(Int($0))%" } ?? "–", Theme.sleep)
+                    let score = whoop.todayRecovery?.score
+                    let rec = score?.recoveryScore
+                    HStack(spacing: 18) {
+                        ScoreRing(value: rec, color: Theme.recoveryColor(rec), label: "Recovery", lineWidth: 11)
+                            .frame(width: 116, height: 116)
+                        Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 14) {
+                            GridRow {
+                                GlassMetric(icon: "flame.fill", color: Theme.accent, value: whoop.currentCycle?.score?.strain.map { String(format: "%.1f", $0) } ?? "–", label: "Strain")
+                                GlassMetric(icon: "moon.fill", color: Theme.accent, value: whoop.lastSleep.map { Fmt.duration(ms: $0.asleepMilli) } ?? "–", label: "Sleep")
+                            }
+                            GridRow {
+                                GlassMetric(icon: "waveform.path.ecg", color: Theme.accent, value: score?.hrvRmssdMilli.map { "\(Int($0))" } ?? "–", label: "HRV")
+                                GlassMetric(icon: "heart.fill", color: Theme.accent, value: score?.restingHeartRate.map { "\(Int($0))" } ?? "–", label: "RHR")
+                            }
+                        }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 10)
+                } footer: {
+                    if let r = whoop.todayRecovery?.score?.recoveryScore {
+                        Text(r >= 67 ? "Well recovered. A good day for a hard session." : r >= 34 ? "Moderately recovered. Train as planned." : "Low recovery. Keep it light and sleep early.")
+                    }
                 }
                 Picker("Range", selection: $range.animation(.snappy)) {
                     Text("7 Days").tag(7)
@@ -47,7 +60,6 @@ struct BodyView: View {
             if HealthService.isAvailable { healthSection }
         }
         .listSectionSpacing(24)
-        .navigationTitle("Body")
         .refreshable { await whoop.refresh(force: true); await health.refresh() }
     }
 

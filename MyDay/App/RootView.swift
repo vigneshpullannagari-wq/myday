@@ -14,11 +14,11 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $router.tab) {
-                Tab("Today", systemImage: "sun.max.fill", value: AppTab.today) { TodayView() }
-                Tab("School", systemImage: "graduationcap.fill", value: AppTab.school) { SchoolView() }
-                Tab("Gym", systemImage: "dumbbell.fill", value: AppTab.gym) { GymView() }
-                Tab("Money", systemImage: "indianrupeesign.circle.fill", value: AppTab.money) { MoneyView() }
-                Tab("Health", systemImage: "heart.fill", value: AppTab.health) { HealthView() }
+                Tab("Today", systemImage: "sun.max", value: AppTab.today) { TodayView() }
+                Tab("School", systemImage: "graduationcap", value: AppTab.school) { SchoolView() }
+                Tab("Health", systemImage: "heart", value: AppTab.health) { HealthTab() }
+                Tab("Money", systemImage: "indianrupeesign.circle", value: AppTab.money) { MoneyView() }
+                Tab("Habits", systemImage: "checkmark.circle", value: AppTab.habits) { HabitsTab() }
             }
             .sheet(isPresented: $router.showStudyTimer) {
                 StudyTimerView()
@@ -48,7 +48,7 @@ struct RootView: View {
                     if let first = GymEngine.currentSet(in: s) { GymEngine.complete(first, in: s, context: context) }
                     try? await Task.sleep(for: .milliseconds(400))
                     router.pendingWorkoutID = nil
-                    router.tab = .gym
+                    router.openGym()
                     router.resumeSessionNow = true
                 }
             }
@@ -96,7 +96,7 @@ struct RootView: View {
             case "study": router.showStudyTimer = true
             case "task": router.tab = .today; router.showQuickAddTask = true
             case "expense": router.tab = .money; router.showAddExpense = true
-            case "gym": router.tab = .gym
+            case "gym": router.openGym()
             default: break
             }
         }
