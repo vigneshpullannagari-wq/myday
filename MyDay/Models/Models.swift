@@ -333,6 +333,24 @@ final class FoodEntry {
 }
 
 @Model
+final class SATScore {
+    var id: UUID = UUID()
+    var date: Date = Date()
+    var math: Int = 0
+    var readingWriting: Int = 0
+    var note: String = ""
+
+    init(date: Date, math: Int, readingWriting: Int, note: String = "") {
+        self.id = UUID()
+        self.date = date
+        self.math = math
+        self.readingWriting = readingWriting
+        self.note = note
+    }
+    var total: Int { math + readingWriting }
+}
+
+@Model
 final class SavedFood {
     var id: UUID = UUID()
     var name: String = ""
@@ -483,6 +501,6 @@ enum AppSchema {
         Habit.self, HabitLog.self, Expense.self,
         SplitDay.self, TemplateExercise.self, WorkoutSession.self, SetEntry.self,
         MoneyAccount.self, Budget.self, RecurringItem.self, ScreenTimeLog.self, CustomExercise.self,
-        FoodEntry.self, SavedFood.self
+        FoodEntry.self, SavedFood.self, SATScore.self
     ]
 }

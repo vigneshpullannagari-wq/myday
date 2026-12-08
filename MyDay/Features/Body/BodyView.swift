@@ -1,7 +1,7 @@
 import SwiftUI
 import Charts
 
-struct BodyView: View {
+struct BodyTrendsView: View {
     @State private var whoop = WhoopService.shared
     @State private var health = HealthService.shared
     @State private var range = 7
@@ -60,6 +60,7 @@ struct BodyView: View {
             if HealthService.isAvailable { healthSection }
         }
         .listSectionSpacing(24)
+        .navigationTitle("Trends")
         .refreshable { await whoop.refresh(force: true); await health.refresh() }
     }
 

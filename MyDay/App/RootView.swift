@@ -18,7 +18,6 @@ struct RootView: View {
                 Tab("School", systemImage: "graduationcap", value: AppTab.school) { SchoolView() }
                 Tab("Health", systemImage: "heart", value: AppTab.health) { HealthTab() }
                 Tab("Money", systemImage: "indianrupeesign.circle", value: AppTab.money) { MoneyView() }
-                Tab("Habits", systemImage: "checkmark.circle", value: AppTab.habits) { HabitsTab() }
             }
             .sheet(isPresented: $router.showStudyTimer) {
                 StudyTimerView()

@@ -29,7 +29,9 @@ enum Prefs {
     static let didSeed = "pref.didSeed.v1"
     static let onboarded = "pref.onboarded.v1"
 
-    static let defaultSubjects = ["Math AI HL", "Economics HL", "Physics HL", "Business SL", "English SL", "French Ab Initio", "TOK", "CAS"]
+    static let defaultSubjects = ["Math AI HL", "Economics HL", "Physics HL", "Business SL", "English SL", "French Ab Initio", "TOK", "CAS", "SAT", "Misc"]
+    static let satDate = "pref.sat.date"        // timeIntervalSince1970, 0 = not set
+    static let satTarget = "pref.sat.target"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -45,6 +47,7 @@ enum Prefs {
             weightStep: 2.5,
             screenGoal: 180,
             appearance: "light",
+            satTarget: 1450,
             kcalTarget: 2500.0, proteinTarget: 140.0, carbsTarget: 300.0, fatTarget: 75.0, waterTarget: 3000.0,
             notifyScreen: true
         ])
@@ -72,6 +75,8 @@ enum SubjectStyle {
         if s.contains("eng") { return "F25C78" }
         if s.contains("fren") { return "3DD9B4" }
         if s.contains("tok") { return "F5C431" }
+        if s == "sat" || s.hasPrefix("sat ") { return "E0457B" }
+        if s.contains("misc") { return "8E8E93" }
         let palette = Theme.palette
         let idx = abs(s.unicodeScalars.reduce(0) { $0 &* 31 &+ Int($1.value) }) % palette.count
         return palette[idx]
@@ -87,6 +92,8 @@ enum SubjectStyle {
         if s.contains("fren") { return "globe.europe.africa" }
         if s.contains("tok") { return "brain" }
         if s.contains("cas") { return "figure.run" }
+        if s == "sat" || s.hasPrefix("sat ") { return "pencil.and.list.clipboard" }
+        if s.contains("misc") { return "square.stack.3d.up" }
         return "book"
     }
 

@@ -199,6 +199,7 @@ struct EventEditorSheet: View {
     var existing: PlanEvent? = nil
     var defaultDate: Date = Date()
     var studyOnly = false
+    var presetSubject: String? = nil
 
     @State private var kind = "study"
     @State private var title = ""
@@ -272,7 +273,7 @@ struct EventEditorSheet: View {
             start = e.start; minutes = max(15, e.minutes); notes = e.notes
         } else {
             kind = "study"
-            subject = Prefs.subjectList.first ?? ""
+            subject = presetSubject ?? Prefs.subjectList.first ?? ""
             // default: next round hour on the chosen day (or 5 pm on future days)
             let cal = Calendar.current
             if defaultDate.isSameDay(as: Date()) {

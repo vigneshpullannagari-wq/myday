@@ -25,6 +25,13 @@ enum Seeder {
     static func migrate(_ context: ModelContext) {
         let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
         for h in habits where h.autoKey.isEmpty && h.name.lowercased().hasPrefix("screen time") { h.autoKey = "screen"; h.name = "Screen time" }
+        // SAT + Misc study areas
+        var subs = Prefs.subjectList
+        if !UserDefaults.standard.bool(forKey: "migrate.subjects.v2") {
+            for extra in ["SAT", "Misc"] where !subs.contains(extra) { subs.append(extra) }
+            Prefs.setSubjects(subs)
+            UserDefaults.standard.set(true, forKey: "migrate.subjects.v2")
+        }
         // Gym, sleep and study are tracked in Health, WHOOP and School now.
         if !UserDefaults.standard.bool(forKey: "migrate.habits.v2") {
             for h in habits where ["gym", "sleep", "study"].contains(h.autoKey) { h.isArchived = true }

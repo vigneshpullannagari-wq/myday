@@ -116,52 +116,152 @@ struct TodayView: View {
         .padding(.top, 4)
     }
 
-    // MARK: Briefing
+    // MARK: Briefing (in-depth daily rundown)
+
+    struct BriefLine: Identifiable {
+        var id: String { title }
+        var icon: String
+        var tint: Color
+        var title: String
+        var lines: [String]
+    }
 
     private var briefingCard: some View {
         TintCard(tint: Theme.accent) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(spacing: 10) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 30, height: 30)
                     .background(LinearGradient(colors: [Theme.accent, Tint.focus], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
-                Text(briefingText)
-                    .font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Daily Briefing").font(.headline)
+                    Text(headline).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            ForEach(briefLines) { l in
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: l.icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(l.tint)
+                        .frame(width: 28, height: 28)
+                        .background(l.tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(l.title).font(.subheadline.weight(.semibold))
+                        ForEach(Array(l.lines.enumerated()), id: \.offset) { pair in
+                            Text(pair.element).font(.subheadline).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
             }
         }
     }
 
-    private var briefingText: String {
+    private var headline: String {
+        let left = tasks.filter { !$0.isDone && ($0.due?.isSameDay(as: now) ?? false) }.count + events.filter { $0.start.isSameDay(as: now) && $0.end > now }.count
+        var p = [left == 0 ? "Nothing left on the plan" : "\(left) thing\(left == 1 ? "" : "s") left today"]
+        if let t = weather.temperature { p.append("\(Int(t.rounded()))° \(weather.condition.lowercased())") }
+        return p.joined(separator: " · ")
+    }
+
+    private var briefLines: [BriefLine] {
+        var out: [BriefLine] = []
         let hour = Calendar.current.component(.hour, from: now)
-        var s: [String] = []
-        let left = tasks.filter { !$0.isDone && ($0.due?.isSameDay(as: now) ?? false) }.count
-        let upcoming = events.filter { $0.start.isSameDay(as: now) && $0.end > now }.count
-        let total = left + upcoming
-        if total == 0 {
-            s.append(hour < 18 ? "Your day is clear so far. Add something below or plan a study block." : "Nothing left on today's plan.")
-        } else if let n = nextUp {
-            s.append("\(total) thing\(total == 1 ? "" : "s") left today. Next is \(n.title) at \(Fmt.time.string(from: n.start)).")
-        } else {
-            s.append("\(total) thing\(total == 1 ? "" : "s") left on today's plan.")
+
+        // Sleep
+        if whoop.isConnected, let s = whoop.lastSleep {
+            var l: [String] = []
+            var first = "Slept \(Fmt.duration(ms: s.asleepMilli))"
+            if let need = s.neededMilli { first += " of \(Fmt.duration(ms: need)) needed" }
+            if let perf = s.score?.sleepPerformancePercentage { first += " (\(Int(perf))%)" }
+            l.append(first + ".")
+            let debt = WhoopInsights.sleepDebtMilli
+            if debt > 10 * 60_000 { l.append("Sleep debt \(Fmt.duration(ms: debt)).") }
+            l.append("Ideal bedtime tonight: \(Fmt.time.string(from: WhoopInsights.idealBedtime)) to wake at \(Fmt.time.string(from: WhoopInsights.nextWake)).")
+            out.append(BriefLine(icon: "moon.fill", tint: Theme.sleep, title: "Sleep", lines: l))
         }
+
+        // Body
         if let r = recovery {
-            let w = workouts.first { $0.weekdays.contains(now.weekday) }
-            if let w, !sessions.contains(where: { $0.isFinished && $0.start.isSameDay(as: now) }) {
-                s.append("Recovery is \(Int(r))%, \(r >= 67 ? "a good day to push \(w.name)" : r >= 34 ? "fine for \(w.name) as planned" : "so keep \(w.name) light").")
-            } else {
-                s.append("Recovery is \(Int(r))%\(r < 34 ? ", so take it easy" : "").")
+            var l: [String] = []
+            let target = WhoopInsights.strainTarget(r)
+            l.append("Recovery \(Int(r))%. Aim for strain \(Int(target.lowerBound))–\(Int(target.upperBound)) today" + (whoop.currentCycle?.score?.strain.map { ", now \(String(format: "%.1f", $0))." } ?? "."))
+            var t: [String] = []
+            if let h = WhoopInsights.trend(whoop.hrv(days: 8)) { t.append("HRV \(Int(h.today)) ms (\(h.pct >= 0 ? "+" : "")\(Int(h.pct))% vs week)") }
+            if let rh = WhoopInsights.trend(whoop.rhr(days: 8)) { t.append("RHR \(Int(rh.today)) (\(rh.pct >= 0 ? "+" : "")\(Int(rh.pct))%)") }
+            if !t.isEmpty { l.append(t.joined(separator: " · ")) }
+            if let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }), !sessions.contains(where: { $0.isFinished && $0.start.isSameDay(as: now) }) {
+                l.append(r >= 67 ? "\(w.name) today: try adding weight on your first lift." : r >= 34 ? "\(w.name) today: train as planned, leave a rep in reserve." : "\(w.name) today: drop a set per exercise, or swap for mobility.")
             }
+            out.append(BriefLine(icon: "heart.fill", tint: Theme.recoveryColor(r), title: "Body", lines: l))
         }
+
+        // Schedule
+        let upcoming: [(Date, String)] =
+            (events.filter { $0.start.isSameDay(as: now) && $0.end > now }.map { ($0.start, $0.isStudy ? "\(SubjectStyle.short($0.subject ?? $0.title)) study" : $0.title) } +
+             tasks.filter { !$0.isDone && $0.hasTime && ($0.due?.isSameDay(as: now) ?? false) && ($0.due ?? now) > now.addingTimeInterval(-1800) }.map { ($0.due!, $0.title) })
+            .sorted { $0.0 < $1.0 }
+        if !upcoming.isEmpty {
+            out.append(BriefLine(icon: "clock.fill", tint: Theme.accent, title: "Schedule",
+                                 lines: upcoming.prefix(3).map { "\(Fmt.time.string(from: $0.0))  \($0.1)" } + (upcoming.count > 3 ? ["+\(upcoming.count - 3) more"] : [])))
+        }
+
+        // School
+        let soon = tasks.filter { !$0.isDone && $0.isSchool && ($0.due ?? .distantFuture) <= now.adding(days: 3).endOfDay }
+            .sorted { ($0.due ?? now) < ($1.due ?? now) }
+        let studied = studyLogs.filter { $0.start.isSameDay(as: now) }.reduce(0) { $0 + $1.minutes }
+        if !soon.isEmpty || studied > 0 {
+            var l: [String] = soon.prefix(3).map { t in
+                let when = t.isOverdue ? "overdue" : (t.due.map { Fmt.relativeDay($0).lowercased() == "today" ? "today" : Fmt.shortWeekday.string(from: $0) } ?? "")
+                return "\(SubjectStyle.short(t.subject ?? "")): \(t.title) · \(when)"
+            }
+            if soon.count > 3 { l.append("+\(soon.count - 3) more due in 3 days") }
+            l.append(studied > 0 ? "Studied \(Fmt.duration(seconds: Double(studied * 60))) today." : "No study logged yet today.")
+            out.append(BriefLine(icon: "graduationcap.fill", tint: Tint.focus, title: "School", lines: l))
+        }
+
+        // Food
         let n = DayNutrition.of(food, on: now)
-        if hour >= 13 && n.protein < NutritionTargets.protein * 0.4 {
-            s.append("Protein is low so far (\(Int(n.protein)) g), so aim for a high-protein next meal.")
+        if n.calories > 0 || hour >= 10 {
+            let pLeft = max(0, NutritionTargets.protein - n.protein)
+            var l = ["\(Int(n.calories)) of \(Int(NutritionTargets.calories)) kcal · \(Int(n.protein)) of \(Int(NutritionTargets.protein)) g protein."]
+            if pLeft >= 20 {
+                l.append("\(Int(pLeft)) g protein to go: " + proteinIdeas(pLeft))
+            }
+            if let w = habits.first(where: { $0.autoKey == "water" }) {
+                l.append("Water \(String(format: "%.1f", w.value(on: now) / 1000)) of \(String(format: "%.1f", waterTarget / 1000)) L.")
+            }
+            out.append(BriefLine(icon: "fork.knife", tint: Tint.food, title: "Food", lines: l))
         }
-        let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: now) }.reduce(0) { $0 + $1.amount }
-        if spentToday > 0 { s.append("\(Fmt.money(spentToday)) spent today.") }
-        if let r = weather.rainChance, r >= 50 { s.append("\(Int(r))% chance of rain, so carry an umbrella.") }
-        return s.joined(separator: " ")
+
+        // Money
+        if monthlyBudget > 0 {
+            let spent = MoneyEngine.spent(in: now, transactions)
+            let cal = Calendar.current
+            let daysLeft = max(1, (cal.range(of: .day, in: .month, for: now)?.count ?? 30) - cal.component(.day, from: now) + 1)
+            let allowance = max(0, monthlyBudget - spent) / Double(daysLeft)
+            let today = transactions.filter { $0.isSpend && $0.date.isSameDay(as: now) }.reduce(0) { $0 + $1.amount }
+            var l = ["Today's allowance \(Fmt.money(allowance)), spent \(Fmt.money(today))."]
+            l.append("\(Fmt.money(max(0, monthlyBudget - spent))) left this month · balance \(Fmt.money(MoneyEngine.total(accounts: accounts, transactions: transactions))).")
+            out.append(BriefLine(icon: "indianrupeesign", tint: Tint.money, title: "Money", lines: l))
+        }
+
+        // Weather
+        if let h = weather.high, let lo = weather.low {
+            var l = "\(weather.condition), \(Int(lo.rounded()))–\(Int(h.rounded()))°."
+            if let r = weather.rainChance, r >= 30 { l += " \(Int(r))% chance of rain, so take an umbrella." }
+            else if h >= 35 { l += " Hot day, so drink extra water." }
+            out.append(BriefLine(icon: weather.symbol, tint: .orange, title: "Weather", lines: [l]))
+        }
+        return out
+    }
+
+    private func proteinIdeas(_ grams: Double) -> String {
+        if grams >= 60 { return "chicken breast (46 g) + a whey shake (24 g)." }
+        if grams >= 40 { return "paneer bhurji (22 g) + 3 egg whites (11 g), or chicken breast (46 g)." }
+        return "a whey scoop (24 g) or Greek yogurt (15 g)."
     }
 
     // MARK: Up next
@@ -320,16 +420,17 @@ struct TodayView: View {
     }
 
     private var habitsTile: some View {
-        let list = habits.filter { !$0.isArchived && $0.autoKey != "water" && $0.autoKey != "protein" }
-        let done = list.filter { $0.isComplete(on: now) }.count
-        return Button { router.tab = .habits } label: {
-            TintCard(tint: Tint.recovery, padding: 16) {
-                Label("Habits", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Tint.recovery)
-                Text("\(done) of \(list.count)").font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
-                Text(done == list.count && !list.isEmpty ? "All done" : "done today").font(.caption).foregroundStyle(.secondary)
-                HStack(spacing: 4) {
-                    ForEach(list.prefix(6)) { h in
-                        Circle().fill(h.isComplete(on: now) ? Tint.recovery : Tint.recovery.opacity(0.18)).frame(width: 10, height: 10)
+        let bed = WhoopInsights.idealBedtime
+        return Button { router.tab = .health; router.healthSegment = .body } label: {
+            TintCard(tint: Theme.sleep, padding: 16) {
+                Label("Bedtime", systemImage: "bed.double.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sleep)
+                Text(Fmt.time.string(from: bed)).font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("for \(Fmt.duration(ms: WhoopInsights.tonightNeedMilli)) sleep").font(.caption).foregroundStyle(.secondary)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.sleep.opacity(0.15))
+                        Capsule().fill(Theme.sleep).frame(width: g.size.width * min(1, (whoop.lastSleep?.asleepMilli ?? 0) / max(WhoopInsights.lastNeedMilli ?? 1, 1)))
                     }
                 }
                 .frame(height: 6)
