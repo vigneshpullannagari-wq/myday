@@ -21,4 +21,12 @@ enum Seeder {
         try? context.save()
         defaults.set(true, forKey: Prefs.didSeed)
     }
+
+    /// Small data fixes for people upgrading from an earlier build.
+    @MainActor
+    static func migrate(_ context: ModelContext) {
+        let habits = (try? context.fetch(FetchDescriptor<Habit>())) ?? []
+        for h in habits where h.autoKey.isEmpty && h.name.lowercased().hasPrefix("screen time") { h.autoKey = "screen" }
+        try? context.save()
+    }
 }

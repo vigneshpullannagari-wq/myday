@@ -10,6 +10,8 @@ final class TaskItem {
     var notes: String = ""
     var due: Date? = nil
     var hasTime: Bool = false
+    /// Optional end time for planner blocks ("4–5:30").
+    var endDue: Date? = nil
     /// nil = personal task, otherwise the school subject name.
     var subject: String? = nil
     var isDone: Bool = false
@@ -205,8 +207,14 @@ final class Expense {
     var note: String = ""
     var date: Date = Date()
     var isIncome: Bool = false
+    /// "expense" | "income" | "transfer"
+    var kind: String = "expense"
+    /// Account the money left (expense/transfer) or arrived in (income). nil = default account.
+    var accountID: UUID? = nil
+    /// Destination for transfers.
+    var toAccountID: UUID? = nil
 
-    init(amount: Double, category: String, method: String, note: String, date: Date = Date(), isIncome: Bool = false) {
+    init(amount: Double, category: String, method: String, note: String, date: Date = Date(), isIncome: Bool = false, kind: String? = nil, accountID: UUID? = nil, toAccountID: UUID? = nil) {
         self.id = UUID()
         self.amount = amount
         self.category = category
@@ -214,6 +222,97 @@ final class Expense {
         self.note = note
         self.date = date
         self.isIncome = isIncome
+        self.kind = kind ?? (isIncome ? "income" : "expense")
+        self.accountID = accountID
+        self.toAccountID = toAccountID
+    }
+
+    var isTransfer: Bool { kind == "transfer" }
+    var isSpend: Bool { !isIncome && !isTransfer }
+}
+
+@Model
+final class MoneyAccount {
+    var id: UUID = UUID()
+    var name: String = ""
+    /// "bank" | "cash"
+    var type: String = "bank"
+    var startingBalance: Double = 0
+    var order: Int = 0
+    var createdAt: Date = Date()
+
+    init(name: String, type: String, startingBalance: Double, order: Int) {
+        self.id = UUID()
+        self.name = name
+        self.type = type
+        self.startingBalance = startingBalance
+        self.order = order
+        self.createdAt = Date()
+    }
+
+    var icon: String { type == "cash" ? "banknote.fill" : "building.columns.fill" }
+}
+
+@Model
+final class Budget {
+    var id: UUID = UUID()
+    var category: String = ""
+    var limit: Double = 0
+
+    init(category: String, limit: Double) {
+        self.id = UUID()
+        self.category = category
+        self.limit = limit
+    }
+}
+
+@Model
+final class RecurringItem {
+    var id: UUID = UUID()
+    var title: String = ""
+    var amount: Double = 0
+    var category: String = "Bills"
+    var isIncome: Bool = false
+    var accountID: UUID? = nil
+    var dayOfMonth: Int = 1
+    var lastApplied: Date? = nil
+
+    init(title: String, amount: Double, category: String, isIncome: Bool, accountID: UUID?, dayOfMonth: Int) {
+        self.id = UUID()
+        self.title = title
+        self.amount = amount
+        self.category = category
+        self.isIncome = isIncome
+        self.accountID = accountID
+        self.dayOfMonth = dayOfMonth
+    }
+}
+
+@Model
+final class ScreenTimeLog {
+    var id: UUID = UUID()
+    var day: Date = Date().startOfDay
+    var minutes: Int = 0
+
+    init(day: Date, minutes: Int) {
+        self.id = UUID()
+        self.day = day.startOfDay
+        self.minutes = minutes
+    }
+}
+
+@Model
+final class CustomExercise {
+    var id: UUID = UUID()
+    var name: String = ""
+    var muscle: String = "Other"
+    var equipment: String = "Other"
+
+    init(name: String, muscle: String, equipment: String) {
+        self.id = UUID()
+        self.name = name
+        self.muscle = muscle
+        self.equipment = equipment
     }
 }
 
@@ -226,6 +325,8 @@ final class SplitDay {
     var order: Int = 0
     /// Weekdays this day is scheduled on, 1 = Sunday … 7 = Saturday, stored as "2,5".
     var weekdaysRaw: String = ""
+    var notes: String = ""
+    var colorHex: String = "FF8A3D"
     @Relationship(deleteRule: .cascade, inverse: \TemplateExercise.day) var exercises: [TemplateExercise]? = []
 
     init(name: String, order: Int, weekdays: [Int] = []) {
@@ -250,6 +351,8 @@ final class TemplateExercise {
     var sets: Int = 3
     var repLow: Int = 8
     var repHigh: Int = 12
+    var restSeconds: Int = 90
+    var targetWeight: Double = 0
     var order: Int = 0
     var day: SplitDay?
 
@@ -267,6 +370,7 @@ final class TemplateExercise {
 final class WorkoutSession {
     var id: UUID = UUID()
     var dayName: String = ""
+    var templateID: UUID? = nil
     var start: Date = Date()
     var end: Date? = nil
     var notes: String = ""
@@ -302,6 +406,8 @@ final class SetEntry {
     var repHigh: Int = 12
     var isDone: Bool = false
     var isPR: Bool = false
+    var restSeconds: Int = 90
+    var doneAt: Date? = nil
     var session: WorkoutSession?
 
     init(exercise: String, exerciseOrder: Int, setIndex: Int, weight: Double, reps: Int, repLow: Int, repHigh: Int) {
@@ -323,6 +429,7 @@ enum AppSchema {
     static let models: [any PersistentModel.Type] = [
         TaskItem.self, PlanEvent.self, StudyLog.self, Note.self,
         Habit.self, HabitLog.self, Expense.self,
-        SplitDay.self, TemplateExercise.self, WorkoutSession.self, SetEntry.self
+        SplitDay.self, TemplateExercise.self, WorkoutSession.self, SetEntry.self,
+        MoneyAccount.self, Budget.self, RecurringItem.self, ScreenTimeLog.self, CustomExercise.self
     ]
 }

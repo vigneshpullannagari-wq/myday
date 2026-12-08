@@ -11,6 +11,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.notifyEvening) private var notifyEvening = true
     @AppStorage(Prefs.notifyDue) private var notifyDue = true
     @AppStorage(Prefs.notifyStudy) private var notifyStudy = true
+    @AppStorage(Prefs.notifyScreen) private var notifyScreen = true
     @AppStorage(Prefs.restSeconds) private var restSeconds = 120
     @AppStorage(Prefs.weightStep) private var weightStep = 2.5
     @State private var whoop = WhoopService.shared
@@ -59,6 +60,7 @@ struct SettingsView: View {
                 Toggle("Evening wrap-up", isOn: $notifyEvening)
                 Toggle("Due-date reminders", isOn: $notifyDue)
                 Toggle("Study session start", isOn: $notifyStudy)
+                Toggle("Screen time reminder", isOn: $notifyScreen)
             }
 
             Section("Money") {

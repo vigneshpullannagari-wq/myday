@@ -18,6 +18,8 @@ enum Prefs {
     static let breakMinutes = "pref.breakMinutes"
     static let restSeconds = "pref.restSeconds"
     static let weightStep = "pref.weightStep"
+    static let screenGoal = "pref.screenGoal"             // minutes
+    static let notifyScreen = "pref.notify.screen"
     static let didSeed = "pref.didSeed.v1"
     static let onboarded = "pref.onboarded.v1"
 
@@ -34,7 +36,9 @@ enum Prefs {
             notifyMorning: true, notifyEvening: true, notifyDue: true, notifyStudy: true,
             focusMinutes: 25, breakMinutes: 5,
             restSeconds: 120,
-            weightStep: 2.5
+            weightStep: 2.5,
+            screenGoal: 180,
+            notifyScreen: true
         ])
     }
 

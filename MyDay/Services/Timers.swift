@@ -160,8 +160,8 @@ final class RestTimer {
 
     func add(_ seconds: TimeInterval) {
         guard let e = endDate else { return }
-        endDate = e.addingTimeInterval(seconds)
-        duration += seconds
+        endDate = max(Date(), e.addingTimeInterval(seconds))
+        duration = max(1, duration + seconds)
         NotificationService.cancel(["timer.rest"])
         NotificationService.scheduleIn(id: "timer.rest", title: "Rest over", body: "Next set.", seconds: endDate!.timeIntervalSinceNow)
     }

@@ -7,6 +7,7 @@ struct TaskRow: View {
     @Environment(\.modelContext) private var context
     @Bindable var task: TaskItem
     var showSubject = true
+    var showDue = true
     var onTap: (() -> Void)? = nil
 
     var body: some View {
@@ -34,7 +35,7 @@ struct TaskRow: View {
                     .lineLimit(2)
                 HStack(spacing: 6) {
                     if showSubject, let s = task.subject { SubjectChip(subject: s) }
-                    if let due = task.due {
+                    if showDue, let due = task.due {
                         Text(dueText(due))
                             .font(.caption)
                             .foregroundStyle(task.isOverdue ? Color.red : .secondary)

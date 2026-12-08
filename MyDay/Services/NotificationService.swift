@@ -97,6 +97,18 @@ enum NotificationService {
             }
         }
 
+        // Screen time reminder (21:30) on days not yet logged
+        if d.bool(forKey: Prefs.notifyScreen) {
+            let logs = (try? context.fetch(FetchDescriptor<ScreenTimeLog>())) ?? []
+            for offset in 0..<7 {
+                let day = now.startOfDay.adding(days: offset)
+                if logs.contains(where: { $0.day == day }) { continue }
+                if let at = cal.date(bySettingHour: 21, minute: 30, second: 0, of: day) {
+                    add("screen.\(offset)", "Log your screen time", "Check Settings → Screen Time, then type \"screen 3h20\" in My Day.", at)
+                }
+            }
+        }
+
         // Due reminders: day before (evening) + on the day (morning / or 1h before a timed task)
         if d.bool(forKey: Prefs.notifyDue) {
             let upcoming = tasks.filter { ($0.due ?? .distantPast) > now.startOfDay && ($0.due ?? .distantFuture) < now.adding(days: 14) }

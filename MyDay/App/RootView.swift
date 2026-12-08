@@ -13,21 +13,11 @@ struct RootView: View {
     var body: some View {
         ZStack {
             TabView(selection: $router.tab) {
-                Tab("Today", systemImage: "sun.max.fill", value: AppTab.today) {
-                    TodayView()
-                }
-                Tab("Calendar", systemImage: "calendar", value: AppTab.calendar) {
-                    CalendarTabView()
-                }
-                Tab("School", systemImage: "graduationcap.fill", value: AppTab.school) {
-                    SchoolView()
-                }
-                Tab("Gym", systemImage: "dumbbell.fill", value: AppTab.gym) {
-                    GymView()
-                }
-                Tab("More", systemImage: "square.grid.2x2.fill", value: AppTab.more) {
-                    MoreView()
-                }
+                Tab("Today", systemImage: "sun.max.fill", value: AppTab.today) { TodayView() }
+                Tab("School", systemImage: "graduationcap.fill", value: AppTab.school) { SchoolView() }
+                Tab("Gym", systemImage: "dumbbell.fill", value: AppTab.gym) { GymView() }
+                Tab("Money", systemImage: "indianrupeesign.circle.fill", value: AppTab.money) { MoneyView() }
+                Tab("Health", systemImage: "heart.fill", value: AppTab.health) { HealthView() }
             }
             .sheet(isPresented: $router.showStudyTimer) {
                 StudyTimerView()
@@ -48,12 +38,25 @@ struct RootView: View {
             OnboardingView()
         }
         .task {
+            if DemoData.requestedScreen == "workout" {
+                let ws = ((try? context.fetch(FetchDescriptor<SplitDay>())) ?? []).sorted { $0.order < $1.order }
+                if let w = ws.first {
+                    let s = GymEngine.start(day: w, context: context, sessions: [])
+                    if let first = GymEngine.currentSet(in: s) { GymEngine.complete(first, in: s, context: context) }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    router.pendingWorkoutID = nil
+                    router.tab = .gym
+                    router.resumeSessionNow = true
+                }
+            }
             if DemoData.requestedScreen == "timer" {
                 if StudyTimer.shared.phase == .idle { StudyTimer.shared.start(subject: "Physics HL") }
                 try? await Task.sleep(for: .milliseconds(600))
                 router.showStudyTimer = true
             }
             Seeder.seedIfNeeded(context)
+            Seeder.migrate(context)
+            MoneyEngine.applyRecurring(context)
             timer.onFocusComplete = { subject, start, minutes in
                 let log = StudyLog(subject: subject, start: start, minutes: minutes)
                 context.insert(log)
@@ -89,7 +92,7 @@ struct RootView: View {
             switch url.host {
             case "study": router.showStudyTimer = true
             case "task": router.tab = .today; router.showQuickAddTask = true
-            case "expense": router.tab = .more; router.showAddExpense = true
+            case "expense": router.tab = .money; router.showAddExpense = true
             case "gym": router.tab = .gym
             default: break
             }

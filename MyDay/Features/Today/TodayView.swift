@@ -6,56 +6,58 @@ struct TodayView: View {
     @Query(sort: \TaskItem.createdAt) private var tasks: [TaskItem]
     @Query(sort: \PlanEvent.start) private var events: [PlanEvent]
     @Query(sort: \Habit.order) private var habits: [Habit]
-    @Query(sort: \Expense.date, order: .reverse) private var expenses: [Expense]
-    @Query(sort: \SplitDay.order) private var splitDays: [SplitDay]
+    @Query(sort: \Expense.date, order: .reverse) private var transactions: [Expense]
+    @Query(sort: \MoneyAccount.order) private var accounts: [MoneyAccount]
+    @Query(sort: \SplitDay.order) private var workouts: [SplitDay]
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
+    @Query(sort: \ScreenTimeLog.day, order: .reverse) private var screenLogs: [ScreenTimeLog]
     @State private var whoop = WhoopService.shared
     @State private var router = AppRouter.shared
+    @State private var timer = StudyTimer.shared
     @State private var editingTask: TaskItem?
     @State private var editingEvent: PlanEvent?
     @State private var sheet: SheetKind?
-    @State private var waterTaps = 0
-    @AppStorage(Prefs.monthlyBudget) private var budget = 8000.0
+    @AppStorage(Prefs.monthlyBudget) private var monthlyBudget = 8000.0
 
-    enum SheetKind: String, Identifiable { case protein, note, event, expense; var id: String { rawValue } }
+    enum SheetKind: String, Identifiable { case settings, calendar, screenTime, protein; var id: String { rawValue } }
 
     private var activeHabits: [Habit] { habits.filter { !$0.isArchived } }
-    private var todaysTasks: [TaskItem] {
-        let now = Date()
-        return tasks.filter { t in
-            if t.isDone { return t.doneAt?.isSameDay(as: now) ?? false }
-            guard let d = t.due else { return !t.isSchool }
-            return d.startOfDay <= now.startOfDay
-        }
-        .sorted { a, b in
-            if a.isDone != b.isDone { return !a.isDone }
-            if a.isHigh != b.isHigh { return a.isHigh }
-            return (a.due ?? .distantFuture) < (b.due ?? .distantFuture)
-        }
-    }
-    private var todaysEvents: [PlanEvent] { events.filter { $0.start.isSameDay(as: Date()) } }
     private var recovery: Double? { whoop.todayRecovery?.score?.recoveryScore }
 
     var body: some View {
-        let briefing = Briefing.make(tasks: tasks, events: events, habits: activeHabits, expenses: expenses, splitDays: splitDays, sessions: sessions)
         NavigationStack {
             List {
-                header(briefing)
-                if StudyTimer.shared.phase != .idle {
-                    Section { TimerRow() }
+                header
+                let suggestions = makeSuggestions()
+                if !suggestions.isEmpty {
+                    Section {
+                        ForEach(suggestions) { s in SuggestionRow(s: s) }
+                    } header: { Text("Right Now") }
                 }
-                recoverySection
-                if !briefing.rows.isEmpty { summarySection(briefing) }
-                scheduleSection
-                tasksSection
+                DayPlanList(day: Date(), tasks: tasks, events: events, compact: true,
+                            onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 })
+                    .environment(\.defaultMinListHeaderHeight, 0)
+                Section {
+                    NavigationLink { DayPlannerView() } label: { Label("Plan Another Day", systemImage: "calendar.day.timeline.left") }
+                }
+                glanceSection
                 if !activeHabits.isEmpty { habitsSection }
-                moneySection
+                Section {
+                    NavigationLink { NotesView() } label: { Label("Notes", systemImage: "note.text") }
+                    NavigationLink { WeeklyReviewView() } label: { Label("Weekly Review", systemImage: "chart.bar.xaxis") }
+                }
             }
             .listSectionSpacing(.compact)
             .scrollContentBackground(.hidden)
             .background(AmbientBackground(tint: whoop.isConnected ? Theme.recoveryColor(recovery) : Theme.accent))
+            .safeAreaInset(edge: .bottom) { CommandBar() }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { addMenu }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { sheet = .settings } label: { Image(systemName: "person.crop.circle") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sheet = .calendar } label: { Image(systemName: "calendar") }
+                }
             }
             .refreshable {
                 await whoop.refresh(force: true)
@@ -67,156 +69,171 @@ struct TodayView: View {
             .sheet(item: $editingEvent) { EventEditorSheet(existing: $0) }
             .sheet(item: $sheet) { kind in
                 switch kind {
+                case .settings: NavigationStack { SettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { sheet = nil } } } }
+                case .calendar: CalendarTabView()
+                case .screenTime: ScreenTimeSheet()
                 case .protein: ProteinSheet().presentationDetents([.medium, .large])
-                case .note: NavigationStack { NoteEditorView(note: nil) }
-                case .event: EventEditorSheet()
-                case .expense: ExpenseEditorSheet()
                 }
             }
-            .sensoryFeedback(.impact(weight: .light), trigger: waterTaps)
         }
     }
 
     // MARK: Header
 
-    private func header(_ b: Briefing) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private var header: some View {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let greeting = hour < 12 ? "Good morning" : (hour < 17 ? "Good afternoon" : "Good evening")
+        return VStack(alignment: .leading, spacing: 4) {
             Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.secondary)
-            Text("\(b.greeting), \(Prefs.userName)")
+            Text("\(greeting), \(Prefs.userName)")
                 .font(.largeTitle.bold())
+            Text(summaryLine)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
-        .padding(.top, 8)
+        .padding(.top, 4)
         .clearRow()
     }
 
-    // MARK: Recovery
-
-    @ViewBuilder
-    private var recoverySection: some View {
-        Section {
-            if whoop.isConnected {
-                NavigationLink { BodyView() } label: { recoveryContent }
-            } else {
-                NavigationLink { WhoopSetupView() } label: {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Connect WHOOP")
-                            Text("Recovery, strain and sleep on this screen").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    } icon: { IconTile(systemName: "waveform.path.ecg", color: .green) }
-                }
-            }
-        }
+    private var summaryLine: String {
+        let now = Date()
+        let planned = tasks.filter { !$0.isDone && ($0.due?.isSameDay(as: now) ?? false) }.count + events.filter { $0.start.isSameDay(as: now) && $0.end > now }.count
+        var parts: [String] = []
+        parts.append(planned == 0 ? "Nothing planned yet" : "\(planned) thing\(planned == 1 ? "" : "s") left today")
+        if let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }) { parts.append("\(w.name) day") }
+        if let r = recovery { parts.append("\(Int(r))% recovered") }
+        return parts.joined(separator: " · ")
     }
 
-    private var recoveryContent: some View {
-        let strain = whoop.currentCycle?.score?.strain
-        let sleep = whoop.lastSleep
-        let score = whoop.todayRecovery?.score
-        return HStack(spacing: 18) {
-            ScoreRing(value: recovery, color: Theme.recoveryColor(recovery), label: "Recovery", lineWidth: 11)
-                .frame(width: 112, height: 112)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
-                GridRow {
-                    GlassMetric(icon: "flame.fill", color: Theme.strain, value: strain.map { String(format: "%.1f", $0) } ?? "–", label: "Strain")
-                    GlassMetric(icon: "moon.fill", color: Theme.sleep, value: sleep.map { Fmt.duration(ms: $0.asleepMilli) } ?? "–", label: "Sleep")
-                }
-                GridRow {
-                    GlassMetric(icon: "waveform.path.ecg", color: Theme.mint, value: score?.hrvRmssdMilli.map { "\(Int($0))" } ?? "–", label: "HRV")
-                    GlassMetric(icon: "heart.fill", color: .red, value: score?.restingHeartRate.map { "\(Int($0))" } ?? "–", label: "RHR")
-                }
-            }
-        }
-        .padding(.vertical, 8)
+    // MARK: Suggestions (the assistant part)
+
+    struct Suggestion: Identifiable {
+        var id: String
+        var icon: String
+        var color: Color
+        var title: String
+        var detail: String?
+        var actionTitle: String?
+        var action: (() -> Void)?
     }
 
-    // MARK: Summary
+    private func makeSuggestions() -> [Suggestion] {
+        let now = Date()
+        let hour = Calendar.current.component(.hour, from: now)
+        var out: [Suggestion] = []
 
-    private func summarySection(_ b: Briefing) -> some View {
-        Section {
-            ForEach(b.rows) { row in
-                Button { open(row.target) } label: {
-                    HStack(spacing: 12) {
-                        IconTile(systemName: row.icon, color: Color(hex: row.colorHex), size: 28)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(row.title).foregroundStyle(.primary).lineLimit(1)
-                            if let d = row.detail { Text(d).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        // Running focus timer
+        if timer.phase != .idle {
+            out.append(Suggestion(id: "timer", icon: "timer", color: .purple,
+                                  title: timer.phase == .focus ? "Focusing on \(SubjectStyle.short(timer.subject))" : "On a break",
+                                  detail: timer.isPaused ? "Paused" : "\(Int(timer.remaining() / 60) + 1) min left",
+                                  actionTitle: "Open", action: { router.showStudyTimer = true }))
+        }
+
+        // Workout
+        let unfinished = sessions.first { !$0.isFinished }
+        let doneToday = sessions.contains { $0.isFinished && $0.start.isSameDay(as: now) }
+        if let u = unfinished {
+            out.append(Suggestion(id: "resume", icon: "figure.strengthtraining.traditional", color: .orange, title: "\(u.dayName) in progress",
+                                  detail: "\(u.doneSetCount) sets done", actionTitle: "Resume", action: { router.tab = .gym }))
+        } else if !doneToday, let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }) {
+            var detail = "\(w.sortedExercises.count) exercises · ~\(GymEngine.estimatedMinutes(w)) min"
+            if let r = recovery { detail = r >= 67 ? "Recovery \(Int(r))%: push for progress" : (r >= 34 ? "Recovery \(Int(r))%: train as planned" : "Recovery \(Int(r))%: go lighter today") }
+            out.append(Suggestion(id: "workout", icon: "dumbbell.fill", color: .orange, title: "\(w.name) today", detail: detail,
+                                  actionTitle: "Start", action: { router.pendingWorkoutID = w.id; router.tab = .gym }))
+        }
+
+        // Next study block within 2 hours
+        if timer.phase == .idle, let s = events.filter({ $0.isStudy && $0.end > now && $0.start < now.addingTimeInterval(2 * 3600) }).sorted(by: { $0.start < $1.start }).first {
+            let mins = Int(s.start.timeIntervalSince(now) / 60)
+            out.append(Suggestion(id: "study", icon: "book.fill", color: Color(hex: SubjectStyle.colorHex(s.subject)),
+                                  title: "\(SubjectStyle.short(s.subject ?? s.title)) study " + (mins <= 0 ? "now" : "in \(mins) min"),
+                                  detail: "\(s.minutes) min planned", actionTitle: "Focus",
+                                  action: { StudyTimer.shared.start(subject: s.subject ?? s.title); router.showStudyTimer = true }))
+        }
+
+        // School due soon
+        let soon = tasks.filter { !$0.isDone && $0.isSchool && ($0.due ?? .distantFuture) <= now.adding(days: 2).endOfDay && ($0.due ?? .distantPast) >= now.startOfDay }
+            .sorted { ($0.due ?? now) < ($1.due ?? now) }
+        if let t = soon.first, let d = t.due {
+            out.append(Suggestion(id: "school", icon: "graduationcap.fill", color: Color(hex: SubjectStyle.colorHex(t.subject)),
+                                  title: t.title, detail: "\(SubjectStyle.short(t.subject ?? "School")) · due \(Fmt.relativeDay(d).lowercased())",
+                                  actionTitle: "Focus", action: { StudyTimer.shared.start(subject: t.subject ?? "Study"); router.showStudyTimer = true }))
+        }
+
+        // Water behind pace (after 11am)
+        if hour >= 11, hour < 22, let w = HabitEngine.habit("water", context: context) {
+            let expected = w.target * Double(hour - 7) / 15
+            if w.value(on: now) + 250 < expected {
+                out.append(Suggestion(id: "water", icon: "drop.fill", color: .blue, title: "Drink some water",
+                                      detail: "\(String(format: "%.1f", w.value(on: now) / 1000)) of \(String(format: "%.1f", w.target / 1000)) L so far",
+                                      actionTitle: "+250 ml", action: { HabitEngine.add(w, 250, context: context) }))
+            }
+        }
+
+        // Evening: log screen time
+        if hour >= 20, ScreenTime.minutes(on: now, screenLogs) == nil {
+            out.append(Suggestion(id: "screen", icon: "iphone", color: .indigo, title: "Log today's screen time",
+                                  detail: "Goal: under \(Fmt.duration(seconds: Double(ScreenTime.goal * 60)))", actionTitle: "Log", action: { sheet = .screenTime }))
+        }
+
+        // Spending pace
+        if monthlyBudget > 0 {
+            let spent = MoneyEngine.spent(in: now, transactions)
+            let cal = Calendar.current
+            let days = Double(cal.range(of: .day, in: .month, for: now)?.count ?? 30)
+            let expected = monthlyBudget * Double(cal.component(.day, from: now)) / days
+            if spent > expected * 1.1 {
+                out.append(Suggestion(id: "money", icon: "indianrupeesign", color: .red, title: "Spending ahead of plan",
+                                      detail: "\(Fmt.money(spent - expected)) over pace this month", actionTitle: "View", action: { router.tab = .money }))
+            }
+        }
+        return Array(out.prefix(5))
+    }
+
+    // MARK: Glance
+
+    private var glanceSection: some View {
+        let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
+        let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: Date()) }.reduce(0) { $0 + $1.amount }
+        return Section("At a Glance") {
+            Button { router.tab = .health } label: {
+                HStack(spacing: 14) {
+                    ZStack {
+                        Ring(progress: (recovery ?? 0) / 100, color: Theme.recoveryColor(recovery), lineWidth: 5)
+                        Text(recovery.map { "\(Int($0))" } ?? "–").font(.system(.caption, design: .rounded).weight(.bold))
                     }
-                }
-                .tint(.primary)
-            }
-        } header: { Text("Today") }
-    }
-
-    private func open(_ t: Briefing.Target) {
-        switch t {
-        case .gym: router.tab = .gym
-        case .school: router.tab = .school
-        case .study: router.showStudyTimer = true
-        case .money: router.tab = .more; router.showAddExpense = false; router.moreDestination = "money"
-        case .body: router.tab = .more; router.moreDestination = "body"
-        case .tasks: break
-        }
-    }
-
-    // MARK: Schedule
-
-    @ViewBuilder
-    private var scheduleSection: some View {
-        if !todaysEvents.isEmpty {
-            Section("Schedule") {
-                ForEach(todaysEvents) { e in
-                    Button { editingEvent = e } label: { EventRow(event: e) }
-                        .buttonStyle(.plain)
-                        .opacity(e.end < Date() ? 0.5 : 1)
-                        .swipeActions {
-                            Button(role: .destructive) { context.delete(e); try? context.save() } label: { Label("Delete", systemImage: "trash") }
-                        }
+                    .frame(width: 38, height: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(whoop.isConnected ? "Recovery" : "Connect WHOOP")
+                        Text(whoop.isConnected ? healthDetail : "See recovery, sleep and strain").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
                 }
             }
+            .tint(.primary)
+            Button { router.tab = .money } label: {
+                HStack(spacing: 14) {
+                    IconTile(systemName: "indianrupeesign", color: .green, size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Fmt.money(total)).fontWeight(.semibold).monospacedDigit()
+                        Text("Balance · \(Fmt.money(spentToday)) spent today").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+            }
+            .tint(.primary)
         }
     }
 
-    // MARK: Tasks
-
-    private var tasksSection: some View {
-        Section {
-            ForEach(todaysTasks) { t in
-                TaskRow(task: t) { editingTask = t }
-                    .swipeActions(edge: .leading) {
-                        Button { toggle(t) } label: { Label(t.isDone ? "Undo" : "Done", systemImage: t.isDone ? "arrow.uturn.backward" : "checkmark") }
-                            .tint(.green)
-                    }
-                    .swipeActions {
-                        Button(role: .destructive) { context.delete(t); try? context.save() } label: { Label("Delete", systemImage: "trash") }
-                        Button { postpone(t) } label: { Label("Tomorrow", systemImage: "arrow.forward") }.tint(.orange)
-                    }
-            }
-            Button { router.showQuickAddTask = true } label: {
-                Label("New To-Do", systemImage: "plus.circle.fill").font(.body.weight(.medium))
-            }
-        } header: {
-            Text("To-Do")
-        }
+    private var healthDetail: String {
+        var p: [String] = []
+        if let s = whoop.lastSleep { p.append("\(Fmt.duration(ms: s.asleepMilli)) sleep") }
+        if let st = whoop.currentCycle?.score?.strain { p.append(String(format: "%.1f strain", st)) }
+        return p.isEmpty ? "Tap for trends" : p.joined(separator: " · ")
     }
-
-    private func toggle(_ t: TaskItem) {
-        withAnimation(.snappy) { t.isDone.toggle(); t.doneAt = t.isDone ? Date() : nil }
-        try? context.save()
-    }
-
-    private func postpone(_ t: TaskItem) {
-        let base = t.due ?? Date().startOfDay.addingTimeInterval(12 * 3600)
-        t.due = max(base, Date().startOfDay).adding(days: 1)
-        try? context.save()
-    }
-
-    // MARK: Habits
 
     private var habitsSection: some View {
         Section {
@@ -231,94 +248,33 @@ struct TodayView: View {
             HStack {
                 Text("Habits")
                 Spacer()
-                NavigationLink("See All") { HabitsView() }.font(.subheadline).textCase(nil)
+                Button("See All") { router.tab = .health }.font(.subheadline).textCase(nil)
             }
         }
-    }
-
-    // MARK: Money
-
-    private var moneySection: some View {
-        let monthStart = Date().startOfMonth
-        let spent = expenses.filter { !$0.isIncome && $0.date >= monthStart }.reduce(0) { $0 + $1.amount }
-        let today = expenses.filter { !$0.isIncome && $0.date.isSameDay(as: Date()) }.reduce(0) { $0 + $1.amount }
-        let cal = Calendar.current
-        let daysLeft = max(1, (cal.range(of: .day, in: .month, for: Date())?.count ?? 30) - cal.component(.day, from: Date()) + 1)
-        let perDay = max(0, budget - spent) / Double(daysLeft)
-        return Section("Money") {
-            NavigationLink { MoneyView() } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Spent today").font(.subheadline).foregroundStyle(.secondary)
-                            Text(Fmt.money(today)).font(.system(.title2, design: .rounded).weight(.semibold)).monospacedDigit()
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("Per day left").font(.subheadline).foregroundStyle(.secondary)
-                            Text(Fmt.money(perDay)).font(.system(.title2, design: .rounded).weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(spent > budget ? .red : .primary)
-                        }
-                    }
-                    Gauge(value: min(spent, budget), in: 0...max(budget, 1)) { EmptyView() }
-                        .gaugeStyle(.accessoryLinearCapacity)
-                        .tint(spent > budget * 0.9 ? .red : .green)
-                    Text("\(Fmt.money(spent)) of \(Fmt.money(budget)) this month").font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 4)
-            }
-        }
-    }
-
-    // MARK: Add menu
-
-    private var addMenu: some View {
-        Menu {
-            Button { router.showQuickAddTask = true } label: { Label("To-Do", systemImage: "checklist") }
-            Button { sheet = .event } label: { Label("Study Session or Event", systemImage: "calendar.badge.plus") }
-            Button { router.showStudyTimer = true } label: { Label("Start Focus Timer", systemImage: "timer") }
-            Divider()
-            Button { logWater() } label: { Label("Water +250 ml", systemImage: "drop.fill") }
-            Button { sheet = .protein } label: { Label("Protein", systemImage: "fork.knife") }
-            Button { sheet = .expense } label: { Label("Expense", systemImage: "indianrupeesign") }
-            Button { sheet = .note } label: { Label("Note", systemImage: "note.text") }
-        } label: {
-            Image(systemName: "plus")
-        }
-    }
-
-    private func logWater() {
-        if let h = HabitEngine.habit("water", context: context) { HabitEngine.add(h, h.step, context: context); waterTaps += 1 }
     }
 }
 
-// MARK: - Running timer row
-
-struct TimerRow: View {
-    @State private var timer = StudyTimer.shared
-    @State private var router = AppRouter.shared
+struct SuggestionRow: View {
+    let s: TodayView.Suggestion
+    @State private var tapped = 0
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            Button { router.showStudyTimer = true } label: {
-                HStack(spacing: 12) {
-                    IconTile(systemName: timer.phase == .focus ? "brain.head.profile" : "cup.and.saucer.fill",
-                             color: timer.phase == .focus ? Color(hex: SubjectStyle.colorHex(timer.subject)) : .teal, size: 34)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(timer.phase == .focus ? SubjectStyle.short(timer.subject) : "Break").foregroundStyle(.primary)
-                        Text(timer.isPaused ? "Paused" : (timer.phase == .focus ? "Focus" : "Back soon")).font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(Fmt.timer(Int(timer.remaining(at: ctx.date))))
-                        .font(.system(.title2, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                        .foregroundStyle(.primary)
-                }
+        HStack(spacing: 12) {
+            IconTile(systemName: s.icon, color: s.color, size: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(s.title).lineLimit(1)
+                if let d = s.detail { Text(d).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
             }
-            .tint(.primary)
-            .onChange(of: Int(ctx.date.timeIntervalSince1970)) { _, _ in timer.tick() }
+            Spacer(minLength: 8)
+            if let t = s.actionTitle, let a = s.action {
+                Button(t) { tapped += 1; withAnimation { a() } }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .tint(s.color)
+                    .font(.subheadline.weight(.semibold))
+            }
         }
+        .sensoryFeedback(.impact(weight: .light), trigger: tapped)
     }
 }
 
@@ -345,7 +301,7 @@ struct HabitBubble: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .frame(width: 48, height: 48)
-                Text(habit.isCount ? shortValue : habit.name)
+                Text(habit.name)
                     .font(.caption2)
                     .lineLimit(1)
                     .foregroundStyle(.secondary)
@@ -361,12 +317,6 @@ struct HabitBubble: View {
             Button("Reset Today", systemImage: "arrow.counterclockwise", role: .destructive) { HabitEngine.setValue(habit, 0, context: context) }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: bump)
-    }
-
-    private var shortValue: String {
-        let v = habit.value(on: Date())
-        if habit.unit == "ml" { return String(format: "%.1f / %.0f L", v / 1000, habit.target / 1000) }
-        return "\(Fmt.number(v)) / \(Fmt.number(habit.target)) \(habit.unit)"
     }
 }
 

@@ -4,206 +4,220 @@ import Charts
 
 struct GymView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \SplitDay.order) private var days: [SplitDay]
+    @Query(sort: \SplitDay.order) private var workouts: [SplitDay]
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @State private var activeSession: WorkoutSession?
-    @State private var showTemplates = false
-    @State private var editingDay: SplitDay?
+    @State private var editing: SplitDay?
+    @State private var previewing: SplitDay?
+    @State private var showTimers = false
     @State private var whoop = WhoopService.shared
 
     private var unfinished: WorkoutSession? { sessions.first { !$0.isFinished } }
-    private var todayDay: SplitDay? { days.first { $0.weekdays.contains(Date().weekday) } }
+    private var scheduledToday: SplitDay? { workouts.first { $0.weekdays.contains(Date().weekday) } }
     private var finished: [WorkoutSession] { sessions.filter(\.isFinished) }
+    private var doneToday: WorkoutSession? { finished.first { $0.start.isSameDay(as: Date()) } }
 
     var body: some View {
         NavigationStack {
             List {
                 if let u = unfinished { resumeSection(u) }
-                if days.isEmpty {
-                    setupSection
-                } else {
-                    todaySection
-                    splitSection
-                }
-                statsSection
+                else if let today = scheduledToday, doneToday == nil { todaySection(today) }
+                else if let d = doneToday { doneSection(d) }
+
+                workoutsSection
+                weekSection
                 if !finished.isEmpty { historySection }
                 if !finished.isEmpty { progressSection }
             }
             .listSectionSpacing(.compact)
             .navigationTitle("Gym")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showTimers = true } label: { Image(systemName: "timer") }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { startEmpty() } label: { Label("Empty Workout", systemImage: "plus") }
-                        Button { addDay() } label: { Label("Add Split Day", systemImage: "calendar.badge.plus") }
-                        Button { showTemplates = true } label: { Label("Split Templates", systemImage: "square.grid.2x2") }
-                    } label: { Image(systemName: "ellipsis") }
+                        Button { newWorkout() } label: { Label("New Workout", systemImage: "plus") }
+                        Button { startEmpty() } label: { Label("Start Empty Workout", systemImage: "play") }
+                    } label: { Image(systemName: "plus") }
                 }
             }
             .fullScreenCover(item: $activeSession) { s in WorkoutSessionView(session: s) }
-            .sheet(isPresented: $showTemplates) { TemplatePickerView() }
-            .sheet(item: $editingDay) { d in NavigationStack { SplitDayEditor(day: d) } }
+            .sheet(item: $editing) { d in NavigationStack { WorkoutBuilderView(workout: d) } }
+            .sheet(item: $previewing) { d in
+                WorkoutPreviewSheet(workout: d, onStart: { start(d) }, onEdit: { editing = d })
+                    .presentationDetents([.medium, .large])
+            }
+            .sheet(isPresented: $showTimers) { TimersView() }
+            .onAppear(perform: consumePending)
+            .onChange(of: AppRouter.shared.pendingWorkoutID) { _, _ in consumePending() }
+            .onChange(of: AppRouter.shared.resumeSessionNow) { _, _ in consumePending() }
         }
     }
 
-    // MARK: Sections
+    private func consumePending() {
+        if AppRouter.shared.resumeSessionNow, let u = unfinished {
+            AppRouter.shared.resumeSessionNow = false
+            activeSession = u
+            return
+        }
+        guard let id = AppRouter.shared.pendingWorkoutID else { return }
+        AppRouter.shared.pendingWorkoutID = nil
+        if let w = workouts.first(where: { $0.id == id }) { start(w) }
+    }
+
+    // MARK: Hero
 
     private func resumeSection(_ s: WorkoutSession) -> some View {
         Section {
             Button { activeSession = s } label: {
                 HStack(spacing: 12) {
-                    IconTile(systemName: "figure.strengthtraining.traditional", color: .orange, size: 36)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Workout in Progress").foregroundStyle(.primary)
-                        Text("\(s.dayName) · \(s.doneSetCount) sets done").font(.subheadline).foregroundStyle(.secondary)
+                    IconTile(systemName: "figure.strengthtraining.traditional", color: .orange, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.dayName).font(.headline)
+                        Text("In progress · \(s.doneSetCount) of \((s.sets ?? []).count) sets").font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text("Resume").font(.body.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    Text("Resume").fontWeight(.semibold).foregroundStyle(Color.accentColor)
                 }
             }
             .tint(.primary)
         }
     }
 
-    private var setupSection: some View {
-        Section {
-            ContentUnavailableView {
-                Label("Set Up Your Split", systemImage: "dumbbell")
-            } description: {
-                Text("Start from Push/Pull/Legs, Upper/Lower, Bro or Full Body, then edit it, or build your own.")
-            } actions: {
-                Button("Choose a Template") { showTemplates = true }.buttonStyle(.borderedProminent)
-                Button("Build My Own") { addDay() }
-            }
-        }
-    }
-
-    private var todaySection: some View {
-        let doneToday = finished.first { $0.start.isSameDay(as: Date()) }
+    private func todaySection(_ w: SplitDay) -> some View {
         let rec = whoop.todayRecovery?.score?.recoveryScore
         return Section {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(todayDay?.name ?? "Rest Day")
-                            .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                        if let d = todayDay {
-                            Text(d.sortedExercises.prefix(3).map(\.name).joined(separator: ", ") + (d.sortedExercises.count > 3 ? " +\(d.sortedExercises.count - 3)" : ""))
-                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                        } else {
-                            Text("Recover, walk, stretch, or start any day below.").font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if let rec {
-                        ZStack {
-                            Ring(progress: rec / 100, color: Theme.recoveryColor(rec), lineWidth: 6)
-                            Text("\(Int(rec))").font(.system(.subheadline, design: .rounded).weight(.bold))
-                        }
-                        .frame(width: 48, height: 48)
-                    }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("TODAY").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(w.name).font(.system(.largeTitle, design: .rounded).weight(.bold))
+                Text("\(w.sortedExercises.count) exercises · about \(GymEngine.estimatedMinutes(w)) min").foregroundStyle(.secondary)
+                Button { start(w) } label: {
+                    Text("Start Workout").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
-                weekStrip
-                if let d = doneToday {
-                    Label("Done · \(d.doneSetCount) sets · \(Fmt.duration(seconds: d.duration))", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green).font(.subheadline.weight(.semibold))
-                } else if let d = todayDay, unfinished == nil {
-                    Button { start(d) } label: {
-                        Text("Start Workout").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .buttonBorderShape(.capsule)
-                    .controlSize(.large)
-                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
             }
             .padding(.vertical, 6)
         } footer: {
-            if let rec, todayDay != nil, doneToday == nil {
-                Text(rec >= 67 ? "Recovery is high. Aim to beat last session." : rec >= 34 ? "Recovery is moderate. Hit your sets, skip grinding reps." : "Recovery is low. Consider one fewer set per exercise.")
+            if let rec {
+                Text(rec >= 67 ? "Recovery \(Int(rec))%. Good day to add weight." : rec >= 34 ? "Recovery \(Int(rec))%. Train as planned, leave a rep in reserve." : "Recovery \(Int(rec))%. Consider dropping a set per exercise.")
             }
         }
     }
 
-    private var weekStrip: some View {
-        let weekStart = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        return HStack(spacing: 0) {
-            ForEach(0..<7, id: \.self) { i in
-                let day = weekStart.adding(days: i)
-                let planned = days.first { $0.weekdays.contains(day.weekday) }
-                let done = finished.contains { $0.start.isSameDay(as: day) }
-                let isToday = day.isSameDay(as: Date())
-                VStack(spacing: 5) {
-                    Text(Fmt.shortWeekday.string(from: day).prefix(1))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(isToday ? Color.accentColor : .secondary)
-                    ZStack {
-                        Circle().fill(done ? Color.green : (planned != nil ? Color(.tertiarySystemFill) : .clear))
-                        if done { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) }
-                        else if let p = planned { Text(String(p.name.prefix(1))).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
-                        else { Circle().fill(Color(.quaternaryLabel)).frame(width: 4, height: 4) }
-                    }
-                    .frame(width: 30, height: 30)
+    private func doneSection(_ d: WorkoutSession) -> some View {
+        Section {
+            HStack(spacing: 12) {
+                IconTile(systemName: "checkmark", color: .green, size: 40)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(d.dayName) done").font(.headline)
+                    Text("\(d.doneSetCount) sets · \(Fmt.number(d.volume)) kg · \(Fmt.duration(seconds: d.duration))").font(.subheadline).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
             }
         }
     }
 
-    private var splitSection: some View {
-        Section("Your Split") {
-            ForEach(days) { d in
-                Button { editingDay = d } label: {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(d.name).foregroundStyle(.primary)
-                            Text(d.weekdays.isEmpty ? "Not scheduled" : d.weekdays.map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
-                                .font(.subheadline).foregroundStyle(.secondary)
+    // MARK: Workouts
+
+    @ViewBuilder
+    private var workoutsSection: some View {
+        if workouts.isEmpty {
+            Section {
+                ContentUnavailableView {
+                    Label("Build Your First Workout", systemImage: "dumbbell")
+                } description: {
+                    Text("Pick exercises from 150+, set your sets, reps, weight and rest. Then start it with one tap.")
+                } actions: {
+                    Button("New Workout") { newWorkout() }.buttonStyle(.borderedProminent)
+                    Button("Start Empty Workout") { startEmpty() }
+                }
+            }
+        } else {
+            Section {
+                ForEach(workouts) { w in
+                    Button { previewing = w } label: { workoutRow(w) }
+                        .tint(.primary)
+                        .swipeActions(edge: .leading) {
+                            Button { start(w) } label: { Label("Start", systemImage: "play.fill") }.tint(.accentColor)
                         }
-                        Spacer()
-                        Text("\(d.sortedExercises.count) exercises").font(.subheadline).foregroundStyle(.secondary)
-                    }
+                        .swipeActions {
+                            Button(role: .destructive) { context.delete(w); try? context.save() } label: { Label("Delete", systemImage: "trash") }
+                            Button { editing = w } label: { Label("Edit", systemImage: "pencil") }.tint(.gray)
+                        }
+                        .contextMenu {
+                            Button("Start", systemImage: "play.fill") { start(w) }
+                            Button("Edit", systemImage: "pencil") { editing = w }
+                            Button("Duplicate", systemImage: "plus.square.on.square") { duplicate(w) }
+                            Button("Delete", systemImage: "trash", role: .destructive) { context.delete(w); try? context.save() }
+                        }
                 }
-                .tint(.primary)
-                .swipeActions(edge: .leading) {
-                    Button { start(d) } label: { Label("Start", systemImage: "play.fill") }.tint(.accentColor)
+                .onMove { from, to in
+                    var list = workouts
+                    list.move(fromOffsets: from, toOffset: to)
+                    for (i, w) in list.enumerated() { w.order = i }
+                    try? context.save()
                 }
-                .contextMenu {
-                    Button("Start \(d.name)", systemImage: "play.fill") { start(d) }
-                    Button("Edit", systemImage: "pencil") { editingDay = d }
-                }
-            }
+                Button { newWorkout() } label: { Label("New Workout", systemImage: "plus.circle.fill") }
+            } header: { Text("My Workouts") }
         }
     }
 
-    private var statsSection: some View {
-        let monthStart = Date().startOfMonth
+    private func workoutRow(_ w: SplitDay) -> some View {
+        let last = finished.first { $0.templateID == w.id || $0.dayName == w.name }
+        return HStack(spacing: 12) {
+            Circle().fill(Color(hex: w.colorHex)).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(w.name).font(.body.weight(.medium))
+                Text(w.sortedExercises.prefix(3).map(\.name).joined(separator: ", ") + (w.sortedExercises.count > 3 ? "…" : ""))
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 8) {
+                    Text("\(w.sortedExercises.count) exercises · ~\(GymEngine.estimatedMinutes(w)) min")
+                    if let last { Text("· last \(Fmt.relativeDay(last.start).lowercased())") }
+                }
+                .font(.caption).foregroundStyle(.tertiary)
+            }
+            Spacer()
+            Button { start(w) } label: { Image(systemName: "play.fill").font(.subheadline) }
+                .buttonStyle(.bordered).buttonBorderShape(.circle).tint(.accentColor)
+        }
+        .padding(.vertical, 2)
+    }
+
+    // MARK: Week + history
+
+    private var weekSection: some View {
         let weekStart = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
-        let thisWeek = finished.filter { $0.start >= weekStart }.count
-        let thisMonth = finished.filter { $0.start >= monthStart }.count
-        let prs = finished.filter { $0.start >= monthStart }.flatMap { ($0.sets ?? []).filter(\.isPR) }.count
-        return Section {
-            HStack {
-                stat("\(thisWeek)", "This Week")
-                Divider()
-                stat("\(thisMonth)", "This Month")
-                Divider()
-                stat("\(prs)", "PRs")
+        let thisWeek = finished.filter { $0.start >= weekStart }
+        let volume = thisWeek.reduce(0) { $0 + $1.volume }
+        return Section("This Week") {
+            HStack(spacing: 0) {
+                ForEach(0..<7, id: \.self) { i in
+                    let day = weekStart.adding(days: i)
+                    let done = finished.contains { $0.start.isSameDay(as: day) }
+                    let isToday = day.isSameDay(as: Date())
+                    VStack(spacing: 5) {
+                        Text(Fmt.shortWeekday.string(from: day).prefix(1))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(isToday ? Color.accentColor : .secondary)
+                        ZStack {
+                            Circle().fill(done ? Color.green : Color(.tertiarySystemFill))
+                            if done { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) }
+                        }
+                        .frame(width: 28, height: 28)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
             .padding(.vertical, 4)
+            LabeledContent("Workouts", value: "\(thisWeek.count)")
+            LabeledContent("Volume", value: "\(Fmt.number(volume)) kg")
+            LabeledContent("Sets", value: "\(thisWeek.reduce(0) { $0 + $1.doneSetCount })")
         }
-    }
-
-    private func stat(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.system(.title2, design: .rounded).weight(.semibold)).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
     }
 
     private var historySection: some View {
         Section {
-            ForEach(finished.prefix(4)) { s in
+            ForEach(finished.prefix(3)) { s in
                 NavigationLink { WorkoutDetailView(session: s) } label: { WorkoutRow(session: s) }
             }
             NavigationLink("All Workouts") { WorkoutHistoryView() }.foregroundStyle(Color.accentColor)
@@ -213,7 +227,7 @@ struct GymView: View {
     private var progressSection: some View {
         let names = Array(Set(finished.flatMap(\.exerciseNames))).sorted()
         return Section("Progress") {
-            ForEach(names.prefix(6), id: \.self) { n in
+            ForEach(names.prefix(5), id: \.self) { n in
                 NavigationLink { ExerciseProgressView(exercise: n) } label: {
                     HStack {
                         Text(n)
@@ -224,7 +238,7 @@ struct GymView: View {
                     }
                 }
             }
-            if names.count > 6 {
+            if names.count > 5 {
                 NavigationLink("All Exercises") { ExerciseListView(names: names) }.foregroundStyle(Color.accentColor)
             }
         }
@@ -232,9 +246,10 @@ struct GymView: View {
 
     // MARK: Actions
 
-    private func start(_ day: SplitDay) {
-        guard unfinished == nil else { activeSession = unfinished; return }
-        activeSession = GymEngine.start(day: day, context: context, sessions: sessions)
+    private func start(_ w: SplitDay) {
+        previewing = nil
+        if let u = unfinished { activeSession = u; return }
+        activeSession = GymEngine.start(day: w, context: context, sessions: sessions)
     }
 
     private func startEmpty() {
@@ -242,11 +257,74 @@ struct GymView: View {
         activeSession = GymEngine.start(day: nil, context: context, sessions: sessions)
     }
 
-    private func addDay() {
-        let d = SplitDay(name: "Day \(days.count + 1)", order: (days.map(\.order).max() ?? -1) + 1)
-        context.insert(d)
+    private func newWorkout() {
+        let palette = ["FF8A3D", "4C8DFF", "34C759", "8C78FA", "F25C78", "3DD9B4"]
+        let w = SplitDay(name: "", order: (workouts.map(\.order).max() ?? -1) + 1)
+        w.colorHex = palette[workouts.count % palette.count]
+        context.insert(w)
+        editing = w
+    }
+
+    private func duplicate(_ w: SplitDay) {
+        let copy = SplitDay(name: w.name + " copy", order: (workouts.map(\.order).max() ?? -1) + 1)
+        copy.colorHex = w.colorHex
+        context.insert(copy)
+        for ex in w.sortedExercises {
+            let e = TemplateExercise(name: ex.name, sets: ex.sets, repLow: ex.repLow, repHigh: ex.repHigh, order: ex.order)
+            e.restSeconds = ex.restSeconds; e.targetWeight = ex.targetWeight
+            context.insert(e); e.day = copy
+        }
         try? context.save()
-        editingDay = d
+    }
+}
+
+// MARK: - Preview sheet
+
+struct WorkoutPreviewSheet: View {
+    let workout: SplitDay
+    var onStart: () -> Void
+    var onEdit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(workout.sortedExercises) { ex in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ex.name)
+                            Text(TemplateExerciseSummary.text(ex)).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: {
+                    Text("About \(GymEngine.estimatedMinutes(workout)) minutes")
+                }
+            }
+            .navigationTitle(workout.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Edit") { dismiss(); onEdit() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Close") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                Button { dismiss(); onStart() } label: {
+                    Text("Start Workout").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+                .padding()
+                .disabled(workout.sortedExercises.isEmpty)
+            }
+        }
+    }
+}
+
+enum TemplateExerciseSummary {
+    static func text(_ ex: TemplateExercise) -> String {
+        let reps = ex.repLow == ex.repHigh ? "\(ex.repLow)" : "\(ex.repLow)–\(ex.repHigh)"
+        var s = "\(ex.sets) × \(reps)"
+        if ex.targetWeight > 0 { s += " @ \(Fmt.weight(ex.targetWeight)) kg" }
+        s += " · rest \(Fmt.timer(ex.restSeconds))"
+        return s
     }
 }
 

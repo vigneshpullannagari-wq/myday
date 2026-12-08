@@ -11,10 +11,10 @@ enum DemoData {
         let args = ProcessInfo.processInfo.arguments
         guard let i = args.firstIndex(of: "-tab"), i + 1 < args.count else { return nil }
         switch args[i + 1] {
-        case "calendar": return .calendar
         case "school": return .school
         case "gym": return .gym
-        case "more": return .more
+        case "money": return .money
+        case "health": return .health
         default: return .today
         }
     }
@@ -77,8 +77,31 @@ enum DemoData {
         ]
         for e in exp { context.insert(Expense(amount: e.0, category: e.1, method: e.2, note: e.3, date: at(e.4, 13))) }
 
+        // Money
+        d.set(true, forKey: "money.setupDone")
+        let accs = MoneyEngine.ensureAccounts(context)
+        accs.first { $0.type == "bank" }?.startingBalance = 14_250
+        accs.first { $0.type == "cash" }?.startingBalance = 1_800
+        context.insert(Budget(category: "Food", limit: 3000))
+        context.insert(Budget(category: "Shopping", limit: 1500))
+        context.insert(Budget(category: "Transport", limit: 1200))
+        let r = RecurringItem(title: "Pocket money", amount: 5000, category: "Income", isIncome: true, accountID: accs.first?.id, dayOfMonth: 1)
+        r.lastApplied = now
+        context.insert(r)
+        context.insert(Expense(amount: 5000, category: "Income", method: "UPI", note: "Pocket money", date: now.startOfMonth.addingTimeInterval(9 * 3600), isIncome: true, accountID: accs.first?.id))
+        for i in 1..<7 { context.insert(ScreenTimeLog(day: now.adding(days: -i), minutes: [190, 150, 240, 175, 130, 205][i - 1])) }
+        // Planner items for today
+        let gymTask = TaskItem(title: "Gym", due: at(0, 18), hasTime: true); gymTask.endDue = at(0, 19, 15); context.insert(gymTask)
+        context.insert(TaskItem(title: "Call dad", due: at(0, 12)))
+        context.insert(TaskItem(title: "Revise econ diagrams", due: at(0, 21), hasTime: true, subject: "Economics HL"))
+
         // Gym split + history
         GymEngine.apply(template: SplitTemplate.all[0], context: context, existing: [])
+        let colors = ["FF8A3D", "4C8DFF", "34C759"]
+        for (i, w) in ((try? context.fetch(FetchDescriptor<SplitDay>())) ?? []).sorted(by: { $0.order < $1.order }).enumerated() {
+            w.colorHex = colors[i % 3]
+            for ex in w.sortedExercises { ex.restSeconds = ex.name.contains("Raise") || ex.name.contains("Curl") ? 60 : 120 }
+        }
         let splitDays = (try? context.fetch(FetchDescriptor<SplitDay>())) ?? []
         for offset in [-14, -7, -5, -3, -2, -1] {
             let day = now.adding(days: offset)

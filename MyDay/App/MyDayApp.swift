@@ -38,7 +38,7 @@ enum AppContainer {
     }()
 }
 
-enum AppTab: Hashable { case today, calendar, school, gym, more }
+enum AppTab: Hashable { case today, school, gym, money, health }
 
 @MainActor
 @Observable
@@ -50,4 +50,8 @@ final class AppRouter {
     var showAddExpense = false
     /// "money" | "body" | "habits" — opens a page inside More.
     var moreDestination: String? = nil
+    /// A workout the Gym tab should start when it next appears (from Today's "Start" button).
+    var pendingWorkoutID: UUID? = nil
+    /// Opens the in-progress workout (used by screenshots / deep links).
+    var resumeSessionNow = false
 }

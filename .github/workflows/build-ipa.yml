@@ -175,19 +175,14 @@ jobs:
           }
           xcrun simctl ui "$UDID" appearance dark
           shoot -tab today; sleep 15   # first launch is slow; warm up
-          for tab in today calendar school gym; do
+          for tab in today school gym money health; do
             shoot -tab $tab; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-${tab}.png"
           done
-          for screen in money habits body review; do
-            shoot -tab more -screen $screen; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-${screen}.png"
-          done
-          shoot -tab more; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-more.png"
-          shoot -tab today -screen timer; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-timer.png"
+          shoot -tab gym -screen workout; sleep 3; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-workout.png"
           xcrun simctl ui "$UDID" appearance light
-          for tab in today gym; do
+          for tab in today money gym; do
             shoot -tab $tab; t 60 xcrun simctl io "$UDID" screenshot "shots/light-${tab}.png"
           done
-          shoot -tab more -screen money; t 60 xcrun simctl io "$UDID" screenshot "shots/light-money.png"
           ls -la shots
       - uses: actions/upload-artifact@v4
         if: always()
