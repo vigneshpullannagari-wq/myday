@@ -7,6 +7,7 @@ struct BodyView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \ScreenTimeLog.day, order: .reverse) private var screenLogs: [ScreenTimeLog]
     @State private var whoop = WhoopService.shared
+    @State private var health = HealthService.shared
     @State private var showScreen = false
     @AppStorage(Prefs.screenGoal) private var screenGoal = 180
 
@@ -28,6 +29,7 @@ struct BodyView: View {
                     vitalsCard
                     activityCard
                 }
+                if HealthService.isAvailable { stepsCard }
                 screenCard
                 if whoop.isConnected {
                     NavigationLink { BodyTrendsView() } label: {
@@ -49,7 +51,8 @@ struct BodyView: View {
             .padding(.bottom, 30)
         }
         .background(Color(.systemGroupedBackground))
-        .refreshable { await whoop.refresh(force: true) }
+        .refreshable { await whoop.refresh(force: true); await health.refresh() }
+        .task { await health.refresh() }
         .sheet(isPresented: $showScreen) { ScreenTimeSheet() }
     }
 
@@ -217,6 +220,47 @@ struct BodyView: View {
                     Spacer()
                     if let s = w.score?.strain { Text(String(format: "%.1f", s)).font(.system(.headline, design: .rounded)).foregroundStyle(Theme.strain) }
                 }
+            }
+        }
+    }
+
+    // MARK: Steps (Apple Health)
+
+    private var stepsCard: some View {
+        let goal = 10_000.0
+        let steps = health.stepsToday ?? 0
+        return TintCard(tint: .green) {
+            CardHeader(title: "Steps", icon: "figure.walk", tint: .green, trailing: "Apple Health")
+            if health.isAuthorized {
+                HStack(spacing: 18) {
+                    ZStack {
+                        GradientRing(progress: steps / goal, tint: .green, lineWidth: 10)
+                        Image(systemName: "figure.walk").font(.title3).foregroundStyle(.green)
+                    }
+                    .frame(width: 76, height: 76)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Fmt.number(steps)).font(.system(size: 32, weight: .bold, design: .rounded)).monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text("of \(Fmt.number(goal)) steps").font(.subheadline).foregroundStyle(.secondary)
+                        if let k = health.activeEnergyToday { Text("\(Int(k)) active kcal").font(.caption).foregroundStyle(.secondary) }
+                    }
+                    Spacer(minLength: 0)
+                }
+                if health.steps7.count > 1 {
+                    Chart(health.steps7, id: \.date) { p in
+                        BarMark(x: .value("Day", p.date, unit: .day), y: .value("Steps", p.value))
+                            .foregroundStyle((p.value >= goal ? Color.green : Color.green.opacity(0.45)).gradient).cornerRadius(4)
+                    }
+                    .chartXAxis { AxisMarks(values: .stride(by: .day)) { _ in AxisValueLabel(format: .dateTime.weekday(.narrow)) } }
+                    .frame(height: 100)
+                }
+            } else {
+                Text("Allow Apple Health to see your steps and active calories (WHOOP doesn't share steps with apps).")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                Button { Task { await health.requestAccess() } } label: {
+                    Text("Connect Apple Health").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.green)
             }
         }
     }
