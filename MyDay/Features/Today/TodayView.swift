@@ -11,55 +11,68 @@ struct TodayView: View {
     @Query(sort: \SplitDay.order) private var workouts: [SplitDay]
     @Query(sort: \WorkoutSession.start, order: .reverse) private var sessions: [WorkoutSession]
     @Query(sort: \ScreenTimeLog.day, order: .reverse) private var screenLogs: [ScreenTimeLog]
+    @Query(sort: \FoodEntry.date, order: .reverse) private var food: [FoodEntry]
+    @Query(sort: \StudyLog.start, order: .reverse) private var studyLogs: [StudyLog]
     @State private var whoop = WhoopService.shared
+    @State private var weather = WeatherService.shared
     @State private var router = AppRouter.shared
     @State private var timer = StudyTimer.shared
     @State private var editingTask: TaskItem?
     @State private var editingEvent: PlanEvent?
     @State private var sheet: SheetKind?
     @AppStorage(Prefs.monthlyBudget) private var monthlyBudget = 8000.0
+    @AppStorage(Prefs.kcalTarget) private var kcalTarget = 2500.0
+    @AppStorage(Prefs.waterTarget) private var waterTarget = 3000.0
 
-    enum SheetKind: String, Identifiable { case settings, calendar, screenTime, protein, addPlan; var id: String { rawValue } }
+    enum SheetKind: String, Identifiable { case settings, calendar, screenTime, addPlan, food, expense; var id: String { rawValue } }
 
-    private var activeHabits: [Habit] { habits.filter { !$0.isArchived } }
     private var recovery: Double? { whoop.todayRecovery?.score?.recoveryScore }
+    private var now: Date { Date() }
 
     var body: some View {
         NavigationStack {
-            List {
-                header
-                let suggestions = makeSuggestions()
-                if !suggestions.isEmpty {
-                    Section {
-                        ForEach(suggestions) { s in SuggestionRow(s: s) }
-                    } header: { Text("Right Now") }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    briefingCard
+                    if let next = nextUp { upNextCard(next) }
+                    ringsGrid
+                    let suggestions = makeSuggestions()
+                    if !suggestions.isEmpty { suggestionsCard(suggestions) }
+                    TodayTimelineCard(tasks: tasks, events: events, onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 }, onAdd: { sheet = .addPlan })
+                    HStack(alignment: .top, spacing: 14) {
+                        moneyTile
+                        habitsTile
+                    }
+                    linksRow
                 }
-                DayPlanList(day: Date(), tasks: tasks, events: events, compact: true,
-                            onEditTask: { editingTask = $0 }, onEditEvent: { editingEvent = $0 },
-                            onAdd: { sheet = .addPlan })
-                glanceSection
+                .padding(.horizontal)
+                .padding(.bottom, 90)
             }
-            .listSectionSpacing(24)
+            .background(Color(.systemGroupedBackground))
             .safeAreaInset(edge: .bottom) { CommandBar() }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { sheet = .settings } label: { Image(systemName: "person.crop.circle") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { sheet = .calendar } label: { Image(systemName: "calendar") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button { sheet = .addPlan } label: { Label("Add to Plan", systemImage: "plus") }
-                        Button { sheet = .calendar } label: { Label("Calendar", systemImage: "calendar") }
-                        NavigationLink { DayPlannerView() } label: { Label("Plan Another Day", systemImage: "calendar.day.timeline.left") }
-                        NavigationLink { NotesView() } label: { Label("Notes", systemImage: "note.text") }
-                        NavigationLink { WeeklyReviewView() } label: { Label("Weekly Review", systemImage: "chart.bar.xaxis") }
-                    } label: { Image(systemName: "ellipsis") }
+                        Button { sheet = .food } label: { Label("Log Food", systemImage: "fork.knife") }
+                        Button { sheet = .expense } label: { Label("Add Expense", systemImage: "indianrupeesign") }
+                        Button { router.showStudyTimer = true } label: { Label("Start Focus", systemImage: "timer") }
+                    } label: { Image(systemName: "plus") }
                 }
             }
             .refreshable {
                 await whoop.refresh(force: true)
-                await HealthService.shared.refresh()
+                await weather.refresh()
                 HabitEngine.autoSync(context: context)
             }
+            .task { await weather.refresh() }
             .sheet(isPresented: $router.showQuickAddTask) { TaskEditorSheet() }
             .sheet(item: $editingTask) { TaskEditorSheet(existing: $0) }
             .sheet(item: $editingEvent) { EventEditorSheet(existing: $0) }
@@ -68,44 +81,154 @@ struct TodayView: View {
                 case .settings: NavigationStack { SettingsView().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { sheet = nil } } } }
                 case .calendar: CalendarTabView()
                 case .screenTime: ScreenTimeSheet()
-                case .protein: ProteinSheet().presentationDetents([.medium, .large])
                 case .addPlan: PlanItemSheet(day: Date())
+                case .food: FoodPickerSheet(meal: Meal.now, day: Date())
+                case .expense: QuickExpenseSheet()
                 }
             }
         }
     }
 
-    // MARK: Header
+    // MARK: Header + weather
 
     private var header: some View {
-        let hour = Calendar.current.component(.hour, from: Date())
+        let hour = Calendar.current.component(.hour, from: now)
         let greeting = hour < 12 ? "Good morning" : (hour < 17 ? "Good afternoon" : "Good evening")
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text("\(greeting), \(Prefs.userName)")
-                .font(.largeTitle.bold())
-            Text(summaryLine)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
+                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Text("\(greeting), \(Prefs.userName)").font(.largeTitle.bold())
+            if let t = weather.temperature {
+                HStack(spacing: 8) {
+                    Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.title3)
+                    Text("\(Int(t.rounded()))°").font(.system(.title3, design: .rounded).weight(.semibold))
+                    Text(weather.condition).foregroundStyle(.secondary)
+                    if let h = weather.high, let l = weather.low {
+                        Text("· H \(Int(h.rounded()))° L \(Int(l.rounded()))°").foregroundStyle(.secondary)
+                    }
+                    if let r = weather.rainChance, r >= 30 {
+                        Label("\(Int(r))%", systemImage: "umbrella.fill").foregroundStyle(Tint.water).labelStyle(.titleAndIcon)
+                    }
+                }
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+            }
         }
         .padding(.top, 4)
-        .padding(.bottom, 4)
-        .clearRow()
     }
 
-    private var summaryLine: String {
-        let now = Date()
-        let planned = tasks.filter { !$0.isDone && ($0.due?.isSameDay(as: now) ?? false) }.count + events.filter { $0.start.isSameDay(as: now) && $0.end > now }.count
-        var parts: [String] = []
-        parts.append(planned == 0 ? "Nothing planned yet" : "\(planned) thing\(planned == 1 ? "" : "s") left today")
-        if let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }) { parts.append("\(w.name) day") }
-        if let r = recovery { parts.append("\(Int(r))% recovered") }
-        return parts.joined(separator: " · ")
+    // MARK: Briefing
+
+    private var briefingCard: some View {
+        TintCard(tint: Theme.accent) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 34, height: 34)
+                    .background(LinearGradient(colors: [Theme.accent, Tint.focus], startPoint: .topLeading, endPoint: .bottomTrailing), in: Circle())
+                Text(briefingText)
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
-    // MARK: Suggestions (the assistant part)
+    private var briefingText: String {
+        let hour = Calendar.current.component(.hour, from: now)
+        var s: [String] = []
+        let left = tasks.filter { !$0.isDone && ($0.due?.isSameDay(as: now) ?? false) }.count
+        let upcoming = events.filter { $0.start.isSameDay(as: now) && $0.end > now }.count
+        let total = left + upcoming
+        if total == 0 {
+            s.append(hour < 18 ? "Your day is clear so far. Add something below or plan a study block." : "Nothing left on today's plan.")
+        } else if let n = nextUp {
+            s.append("\(total) thing\(total == 1 ? "" : "s") left today. Next is \(n.title) at \(Fmt.time.string(from: n.start)).")
+        } else {
+            s.append("\(total) thing\(total == 1 ? "" : "s") left on today's plan.")
+        }
+        if let r = recovery {
+            let w = workouts.first { $0.weekdays.contains(now.weekday) }
+            if let w, !sessions.contains(where: { $0.isFinished && $0.start.isSameDay(as: now) }) {
+                s.append("Recovery is \(Int(r))%, \(r >= 67 ? "a good day to push \(w.name)" : r >= 34 ? "fine for \(w.name) as planned" : "so keep \(w.name) light").")
+            } else {
+                s.append("Recovery is \(Int(r))%\(r < 34 ? ", so take it easy" : "").")
+            }
+        }
+        let n = DayNutrition.of(food, on: now)
+        if hour >= 13 && n.protein < NutritionTargets.protein * 0.4 {
+            s.append("Protein is low so far (\(Int(n.protein)) g), so aim for a high-protein next meal.")
+        }
+        let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: now) }.reduce(0) { $0 + $1.amount }
+        if spentToday > 0 { s.append("\(Fmt.money(spentToday)) spent today.") }
+        if let r = weather.rainChance, r >= 50 { s.append("\(Int(r))% chance of rain, so carry an umbrella.") }
+        return s.joined(separator: " ")
+    }
+
+    // MARK: Up next
+
+    struct NextItem { var title: String; var start: Date; var icon: String; var tint: Color }
+
+    private var nextUp: NextItem? {
+        let candidates: [NextItem] =
+            events.filter { $0.start > now && $0.start.isSameDay(as: now) }.map { NextItem(title: $0.isStudy ? "\(SubjectStyle.short($0.subject ?? $0.title)) study" : $0.title, start: $0.start, icon: $0.isStudy ? "book.fill" : "calendar", tint: $0.isStudy ? Tint.focus : Theme.accent) } +
+            tasks.filter { !$0.isDone && $0.hasTime && ($0.due ?? .distantPast) > now && ($0.due?.isSameDay(as: now) ?? false) }.map { NextItem(title: $0.title, start: $0.due!, icon: "clock.fill", tint: Theme.accent) }
+        return candidates.min { $0.start < $1.start }
+    }
+
+    private func upNextCard(_ n: NextItem) -> some View {
+        TimelineView(.periodic(from: .now, by: 30)) { ctx in
+            let mins = max(0, Int(n.start.timeIntervalSince(ctx.date) / 60))
+            TintCard(tint: n.tint) {
+                HStack(spacing: 14) {
+                    Image(systemName: n.icon).font(.title2).foregroundStyle(n.tint)
+                        .frame(width: 48, height: 48)
+                        .background(n.tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("UP NEXT").font(.caption.weight(.bold)).foregroundStyle(n.tint)
+                        Text(n.title).font(.headline).lineLimit(1)
+                        Text(Fmt.time.string(from: n.start)).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(mins >= 60 ? "\(mins / 60)h \(mins % 60)m" : "\(mins)m")
+                            .font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text("to go").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Rings
+
+    private var ringsGrid: some View {
+        let n = DayNutrition.of(food, on: now)
+        let water = habits.first { $0.autoKey == "water" }?.value(on: now) ?? 0
+        let focusMin = studyLogs.filter { $0.start.isSameDay(as: now) }.reduce(0) { $0 + $1.minutes }
+        return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            Button { router.tab = .health; router.healthSegment = .body } label: {
+                RingTile(title: "Recovery", value: recovery.map { "\(Int($0))%" } ?? "–",
+                         detail: whoop.lastSleep.map { "\(Fmt.duration(ms: $0.asleepMilli)) sleep" } ?? (whoop.isConnected ? "Waiting" : "Connect WHOOP"),
+                         progress: (recovery ?? 0) / 100, tint: Theme.recoveryColor(recovery), icon: "heart.fill")
+            }
+            Button { router.tab = .health; router.healthSegment = .nutrition } label: {
+                RingTile(title: "Calories", value: "\(Int(n.calories))", detail: "\(Int(n.protein)) g protein",
+                         progress: n.calories / max(kcalTarget, 1), tint: Tint.food, icon: "flame.fill")
+            }
+            Button { router.tab = .health; router.healthSegment = .nutrition } label: {
+                RingTile(title: "Water", value: String(format: "%.1f L", water / 1000), detail: "of \(String(format: "%.1f", waterTarget / 1000)) L",
+                         progress: water / max(waterTarget, 1), tint: Tint.water, icon: "drop.fill")
+            }
+            Button { router.showStudyTimer = true } label: {
+                RingTile(title: "Focus", value: Fmt.duration(seconds: Double(focusMin * 60)), detail: timer.phase == .idle ? "Tap to start" : "Running",
+                         progress: Double(focusMin) / 120, tint: Tint.focus, icon: "brain.head.profile")
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Suggestions
 
     struct Suggestion: Identifiable {
         var id: String
@@ -117,138 +240,255 @@ struct TodayView: View {
         var action: (() -> Void)?
     }
 
+    private func suggestionsCard(_ list: [Suggestion]) -> some View {
+        TintCard {
+            CardHeader(title: "Right Now", icon: "bolt.fill", tint: Theme.accent)
+            ForEach(list) { s in
+                SuggestionRow(s: s)
+                if s.id != list.last?.id { Divider() }
+            }
+        }
+    }
+
     private func makeSuggestions() -> [Suggestion] {
-        let now = Date()
         let hour = Calendar.current.component(.hour, from: now)
         var out: [Suggestion] = []
-
-        // Running focus timer
         if timer.phase != .idle {
-            out.append(Suggestion(id: "timer", icon: "timer", color: .purple,
+            out.append(Suggestion(id: "timer", icon: "timer", color: Tint.focus,
                                   title: timer.phase == .focus ? "Focusing on \(SubjectStyle.short(timer.subject))" : "On a break",
-                                  detail: timer.isPaused ? "Paused" : "\(Int(timer.remaining() / 60) + 1) min left",
-                                  actionTitle: "Open", action: { router.showStudyTimer = true }))
+                                  detail: timer.isPaused ? "Paused" : "\(Int(timer.remaining() / 60) + 1) min left", actionTitle: "Open", action: { router.showStudyTimer = true }))
         }
-
-        // Workout
         let unfinished = sessions.first { !$0.isFinished }
         let doneToday = sessions.contains { $0.isFinished && $0.start.isSameDay(as: now) }
         if let u = unfinished {
             out.append(Suggestion(id: "resume", icon: "figure.strengthtraining.traditional", color: .orange, title: "\(u.dayName) in progress",
                                   detail: "\(u.doneSetCount) sets done", actionTitle: "Resume", action: { router.openGym() }))
         } else if !doneToday, let w = workouts.first(where: { $0.weekdays.contains(now.weekday) }) {
-            var detail = "\(w.sortedExercises.count) exercises · ~\(GymEngine.estimatedMinutes(w)) min"
-            if let r = recovery { detail = r >= 67 ? "Recovery \(Int(r))%: push for progress" : (r >= 34 ? "Recovery \(Int(r))%: train as planned" : "Recovery \(Int(r))%: go lighter today") }
-            out.append(Suggestion(id: "workout", icon: "dumbbell.fill", color: .orange, title: "\(w.name) today", detail: detail,
+            out.append(Suggestion(id: "workout", icon: "dumbbell.fill", color: .orange, title: "\(w.name) today",
+                                  detail: "\(w.sortedExercises.count) exercises · ~\(GymEngine.estimatedMinutes(w)) min",
                                   actionTitle: "Start", action: { router.pendingWorkoutID = w.id; router.openGym() }))
         }
-
-        // Next study block within 2 hours
-        if timer.phase == .idle, let s = events.filter({ $0.isStudy && $0.end > now && $0.start < now.addingTimeInterval(2 * 3600) }).sorted(by: { $0.start < $1.start }).first {
-            let mins = Int(s.start.timeIntervalSince(now) / 60)
-            out.append(Suggestion(id: "study", icon: "book.fill", color: Color(hex: SubjectStyle.colorHex(s.subject)),
-                                  title: "\(SubjectStyle.short(s.subject ?? s.title)) study " + (mins <= 0 ? "now" : "in \(mins) min"),
-                                  detail: "\(s.minutes) min planned", actionTitle: "Focus",
-                                  action: { StudyTimer.shared.start(subject: s.subject ?? s.title); router.showStudyTimer = true }))
-        }
-
-        // School due soon
         let soon = tasks.filter { !$0.isDone && $0.isSchool && ($0.due ?? .distantFuture) <= now.adding(days: 2).endOfDay && ($0.due ?? .distantPast) >= now.startOfDay }
             .sorted { ($0.due ?? now) < ($1.due ?? now) }
         if let t = soon.first, let d = t.due {
-            out.append(Suggestion(id: "school", icon: "graduationcap.fill", color: Color(hex: SubjectStyle.colorHex(t.subject)),
-                                  title: t.title, detail: "\(SubjectStyle.short(t.subject ?? "School")) · due \(Fmt.relativeDay(d).lowercased())",
+            out.append(Suggestion(id: "school", icon: "graduationcap.fill", color: Tint.focus, title: t.title,
+                                  detail: "\(SubjectStyle.short(t.subject ?? "School")) · due \(Fmt.relativeDay(d).lowercased())",
                                   actionTitle: "Focus", action: { StudyTimer.shared.start(subject: t.subject ?? "Study"); router.showStudyTimer = true }))
         }
-
-        // Water behind pace (after 11am)
-        if hour >= 11, hour < 22, let w = HabitEngine.habit("water", context: context) {
-            let expected = w.target * Double(hour - 7) / 15
+        let n = DayNutrition.of(food, on: now)
+        if hour >= 9, n.calories == 0 {
+            out.append(Suggestion(id: "food", icon: "fork.knife", color: Tint.food, title: "Log what you've eaten", detail: "Keeps your protein on track",
+                                  actionTitle: "Log", action: { sheet = .food }))
+        }
+        if hour >= 11, hour < 22, let w = habits.first(where: { $0.autoKey == "water" }) {
+            let expected = waterTarget * Double(hour - 7) / 15
             if w.value(on: now) + 250 < expected {
-                out.append(Suggestion(id: "water", icon: "drop.fill", color: .blue, title: "Drink some water",
-                                      detail: "\(String(format: "%.1f", w.value(on: now) / 1000)) of \(String(format: "%.1f", w.target / 1000)) L so far",
-                                      actionTitle: "+250 ml", action: { HabitEngine.add(w, 250, context: context) }))
+                out.append(Suggestion(id: "water", icon: "drop.fill", color: Tint.water, title: "Drink some water",
+                                      detail: "\(String(format: "%.1f", w.value(on: now) / 1000)) of \(String(format: "%.1f", waterTarget / 1000)) L so far",
+                                      actionTitle: "+250", action: { HabitEngine.add(w, 250, context: context) }))
             }
         }
-
-        // Evening: log screen time
         if hour >= 20, ScreenTime.minutes(on: now, screenLogs) == nil {
             out.append(Suggestion(id: "screen", icon: "iphone", color: .indigo, title: "Log today's screen time",
-                                  detail: "Goal: under \(Fmt.duration(seconds: Double(ScreenTime.goal * 60)))", actionTitle: "Log", action: { sheet = .screenTime }))
+                                  detail: "Goal under \(Fmt.duration(seconds: Double(ScreenTime.goal * 60)))", actionTitle: "Log", action: { sheet = .screenTime }))
         }
-
-        // Spending pace
-        if monthlyBudget > 0 {
-            let spent = MoneyEngine.spent(in: now, transactions)
-            let cal = Calendar.current
-            let days = Double(cal.range(of: .day, in: .month, for: now)?.count ?? 30)
-            let expected = monthlyBudget * Double(cal.component(.day, from: now)) / days
-            if spent > expected * 1.1 {
-                out.append(Suggestion(id: "money", icon: "indianrupeesign", color: .red, title: "Spending ahead of plan",
-                                      detail: "\(Fmt.money(spent - expected)) over pace this month", actionTitle: "View", action: { router.tab = .money }))
-            }
-        }
-        return Array(out.prefix(3))
+        return Array(out.prefix(4))
     }
 
-    // MARK: Glance
+    // MARK: Tiles
 
-    private var glanceSection: some View {
+    private var moneyTile: some View {
         let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
-        let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: Date()) }.reduce(0) { $0 + $1.amount }
-        return Section {
-            Button { router.tab = .health; router.healthSegment = .body } label: {
-                HStack(spacing: 14) {
-                    ZStack {
-                        Ring(progress: (recovery ?? 0) / 100, color: Theme.recoveryColor(recovery), lineWidth: 5)
-                        Text(recovery.map { "\(Int($0))" } ?? "–").font(.system(.caption, design: .rounded).weight(.bold))
+        let spentToday = transactions.filter { $0.isSpend && $0.date.isSameDay(as: now) }.reduce(0) { $0 + $1.amount }
+        let spentMonth = MoneyEngine.spent(in: now, transactions)
+        return Button { router.tab = .money } label: {
+            TintCard(tint: Tint.money, padding: 16) {
+                Label("Money", systemImage: "indianrupeesign.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Tint.money)
+                Text(Fmt.money(total)).font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(Fmt.money(spentToday)) today").font(.caption).foregroundStyle(.secondary)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Tint.money.opacity(0.15))
+                        Capsule().fill(Tint.money).frame(width: g.size.width * min(1, spentMonth / max(monthlyBudget, 1)))
                     }
-                    .frame(width: 38, height: 38)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(whoop.isConnected ? "Recovery" : "Connect WHOOP")
-                        Text(whoop.isConnected ? healthDetail : "See recovery, sleep and strain").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
                 }
+                .frame(height: 6)
             }
-            .tint(.primary)
-            Button { router.tab = .money } label: {
-                HStack(spacing: 14) {
-                    IconTile(systemName: "indianrupeesign", color: .green, size: 38)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(Fmt.money(total)).fontWeight(.semibold).monospacedDigit()
-                        Text("Balance · \(Fmt.money(spentToday)) spent today").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                }
-            }
-            .tint(.primary)
         }
+        .buttonStyle(.plain)
     }
 
-    private var healthDetail: String {
-        var p: [String] = []
-        if let s = whoop.lastSleep { p.append("\(Fmt.duration(ms: s.asleepMilli)) sleep") }
-        if let st = whoop.currentCycle?.score?.strain { p.append(String(format: "%.1f strain", st)) }
-        return p.isEmpty ? "Tap for trends" : p.joined(separator: " · ")
-    }
-
-    private var habitsSection: some View {
-        Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 18) {
-                    ForEach(activeHabits) { h in HabitBubble(habit: h) }
+    private var habitsTile: some View {
+        let list = habits.filter { !$0.isArchived && $0.autoKey != "water" && $0.autoKey != "protein" }
+        let done = list.filter { $0.isComplete(on: now) }.count
+        return Button { router.tab = .habits } label: {
+            TintCard(tint: Tint.recovery, padding: 16) {
+                Label("Habits", systemImage: "checkmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Tint.recovery)
+                Text("\(done) of \(list.count)").font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
+                Text(done == list.count && !list.isEmpty ? "All done" : "done today").font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    ForEach(list.prefix(6)) { h in
+                        Circle().fill(h.isComplete(on: now) ? Tint.recovery : Tint.recovery.opacity(0.18)).frame(width: 10, height: 10)
+                    }
                 }
-                .padding(.vertical, 6)
+                .frame(height: 6)
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        } header: {
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var linksRow: some View {
+        HStack(spacing: 12) {
+            NavigationLink { DayPlannerView() } label: { linkChip("Planner", "calendar.day.timeline.left") }
+            NavigationLink { NotesView() } label: { linkChip("Notes", "note.text") }
+            NavigationLink { WeeklyReviewView() } label: { linkChip("Review", "chart.bar.xaxis") }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func linkChip(_ t: String, _ icon: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon).font(.title3).foregroundStyle(Theme.accent)
+            Text(t).font(.caption.weight(.medium))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+// MARK: - Visual timeline of today
+
+struct TodayTimelineCard: View {
+    @Environment(\.modelContext) private var context
+    let tasks: [TaskItem]
+    let events: [PlanEvent]
+    var onEditTask: (TaskItem) -> Void
+    var onEditEvent: (PlanEvent) -> Void
+    var onAdd: () -> Void
+
+    private enum Item: Identifiable {
+        case task(TaskItem), event(PlanEvent)
+        var id: String { switch self { case .task(let t): "t\(t.id)"; case .event(let e): "e\(e.id)" } }
+        var start: Date { switch self { case .task(let t): t.due ?? .distantFuture; case .event(let e): e.start } }
+        var end: Date? { switch self { case .task(let t): t.endDue; case .event(let e): e.end } }
+    }
+
+    var body: some View {
+        let now = Date()
+        let timed: [Item] = (tasks.filter { $0.hasTime && ($0.due?.isSameDay(as: now) ?? false) }.map(Item.task) +
+                             events.filter { $0.start.isSameDay(as: now) }.map(Item.event)).sorted { $0.start < $1.start }
+        let anytime = tasks.filter { t in
+            if t.hasTime { return false }
+            if let d = t.due { return d.isSameDay(as: now) || (!t.isDone && d < now.startOfDay) }
+            return !t.isSchool && (!t.isDone || (t.doneAt?.isSameDay(as: now) ?? false))
+        }
+        .sorted { ($0.isDone ? 1 : 0, $0.due ?? .distantPast) < ($1.isDone ? 1 : 0, $1.due ?? .distantPast) }
+
+        TintCard {
             HStack {
-                Text("Habits")
-                Spacer()
-                Button("See All") { router.tab = .habits }.font(.subheadline).textCase(nil)
+                CardHeader(title: "Your Day", icon: "list.bullet.rectangle.fill", tint: Theme.accent)
+                Button(action: onAdd) { Image(systemName: "plus.circle.fill").font(.title2) }.tint(Theme.accent)
+            }
+            if timed.isEmpty && anytime.isEmpty {
+                Text("Nothing planned yet. Tap + or type below, like \"gym 6pm\".").font(.subheadline).foregroundStyle(.secondary)
+            }
+            if !timed.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(timed.enumerated()), id: \.element.id) { pair in
+                        let idx = pair.offset
+                        let item = pair.element
+                        let isPast = (item.end ?? item.start) < now
+                        let isNow = item.start <= now && (item.end ?? item.start.addingTimeInterval(1800)) > now
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(item.start.formatted(.dateTime.hour().minute()))
+                                .font(.caption.weight(.semibold)).monospacedDigit()
+                                .foregroundStyle(isNow ? Theme.accent : .secondary)
+                                .frame(width: 54, alignment: .trailing)
+                                .padding(.top, 3)
+                            VStack(spacing: 0) {
+                                Circle()
+                                    .fill(isPast ? Color(.tertiaryLabel) : (isNow ? Theme.accent : Color(.secondarySystemGroupedBackground)))
+                                    .overlay(Circle().stroke(isPast ? .clear : Theme.accent, lineWidth: 2))
+                                    .frame(width: 12, height: 12)
+                                    .padding(.top, 4)
+                                if idx < timed.count - 1 {
+                                    Rectangle().fill(Color(.separator)).frame(width: 2).frame(maxHeight: .infinity)
+                                }
+                            }
+                            .frame(width: 12)
+                            row(item, isNow: isNow)
+                                .opacity(isPast ? 0.5 : 1)
+                                .padding(.bottom, 14)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            if !anytime.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("ANYTIME").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    ForEach(anytime) { t in
+                        TaskRow(task: t, showSubject: true, showDue: !(t.due?.isSameDay(as: now) ?? true)) { onEditTask(t) }
+                            .contextMenu { menu(t) }
+                    }
+                }
             }
         }
+    }
+
+    @ViewBuilder
+    private func row(_ item: Item, isNow: Bool) -> some View {
+        switch item {
+        case .task(let t):
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title).strikethrough(t.isDone).font(.body.weight(isNow ? .semibold : .regular))
+                    HStack(spacing: 6) {
+                        if let e = t.endDue { Text("until \(e.formatted(.dateTime.hour().minute()))") }
+                        if let s = t.subject { SubjectChip(subject: s) }
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { withAnimation { t.isDone.toggle(); t.doneAt = t.isDone ? Date() : nil }; try? context.save() } label: {
+                    Image(systemName: t.isDone ? "checkmark.circle.fill" : "circle")
+                        .font(.title3.weight(.light))
+                        .foregroundStyle(t.isDone ? Theme.accent : Color(.tertiaryLabel))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.plain)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { onEditTask(t) }
+            .contextMenu { menu(t) }
+        case .event(let e):
+            VStack(alignment: .leading, spacing: 2) {
+                Text(e.isStudy ? "\(SubjectStyle.short(e.subject ?? e.title)) study" : e.title).font(.body.weight(isNow ? .semibold : .regular))
+                Text("\(e.minutes) min").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background((e.isStudy ? Tint.focus : Theme.accent).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .onTapGesture { onEditEvent(e) }
+            .contextMenu {
+                if e.isStudy { Button("Start Focus", systemImage: "timer") { StudyTimer.shared.start(subject: e.subject ?? e.title); AppRouter.shared.showStudyTimer = true } }
+                Button("Delete", systemImage: "trash", role: .destructive) { context.delete(e); try? context.save() }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ t: TaskItem) -> some View {
+        Button(t.isDone ? "Mark Not Done" : "Done", systemImage: "checkmark") { t.isDone.toggle(); t.doneAt = t.isDone ? Date() : nil; try? context.save() }
+        Button("Move to Tomorrow", systemImage: "arrow.forward") {
+            let base = t.due ?? Date().startOfDay.addingTimeInterval(12 * 3600)
+            t.due = max(base, Date().startOfDay).adding(days: 1)
+            if let e = t.endDue { t.endDue = e.adding(days: 1) }
+            try? context.save()
+        }
+        Button("Delete", systemImage: "trash", role: .destructive) { context.delete(t); try? context.save() }
     }
 }
 
@@ -266,9 +506,9 @@ struct SuggestionRow: View {
             Spacer(minLength: 8)
             if let t = s.actionTitle, let a = s.action {
                 Button(t) { tapped += 1; withAnimation { a() } }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderedProminent)
                     .buttonBorderShape(.capsule)
-                    .tint(Theme.accent)
+                    .tint(s.color)
                     .font(.subheadline.weight(.semibold))
             }
         }

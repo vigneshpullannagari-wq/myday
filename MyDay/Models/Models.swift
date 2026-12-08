@@ -302,6 +302,58 @@ final class ScreenTimeLog {
 }
 
 @Model
+final class FoodEntry {
+    var id: UUID = UUID()
+    var name: String = ""
+    /// "breakfast" | "lunch" | "snacks" | "dinner"
+    var meal: String = "snacks"
+    var servings: Double = 1
+    var calories: Double = 0     // per serving
+    var protein: Double = 0
+    var carbs: Double = 0
+    var fat: Double = 0
+    var date: Date = Date()
+
+    init(name: String, meal: String, servings: Double, calories: Double, protein: Double, carbs: Double, fat: Double, date: Date = Date()) {
+        self.id = UUID()
+        self.name = name
+        self.meal = meal
+        self.servings = servings
+        self.calories = calories
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+        self.date = date
+    }
+
+    var totalCalories: Double { calories * servings }
+    var totalProtein: Double { protein * servings }
+    var totalCarbs: Double { carbs * servings }
+    var totalFat: Double { fat * servings }
+}
+
+@Model
+final class SavedFood {
+    var id: UUID = UUID()
+    var name: String = ""
+    var serving: String = "1 serving"
+    var calories: Double = 0
+    var protein: Double = 0
+    var carbs: Double = 0
+    var fat: Double = 0
+
+    init(name: String, serving: String, calories: Double, protein: Double, carbs: Double, fat: Double) {
+        self.id = UUID()
+        self.name = name
+        self.serving = serving
+        self.calories = calories
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+    }
+}
+
+@Model
 final class CustomExercise {
     var id: UUID = UUID()
     var name: String = ""
@@ -430,6 +482,7 @@ enum AppSchema {
         TaskItem.self, PlanEvent.self, StudyLog.self, Note.self,
         Habit.self, HabitLog.self, Expense.self,
         SplitDay.self, TemplateExercise.self, WorkoutSession.self, SetEntry.self,
-        MoneyAccount.self, Budget.self, RecurringItem.self, ScreenTimeLog.self, CustomExercise.self
+        MoneyAccount.self, Budget.self, RecurringItem.self, ScreenTimeLog.self, CustomExercise.self,
+        FoodEntry.self, SavedFood.self
     ]
 }

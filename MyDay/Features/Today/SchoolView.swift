@@ -146,7 +146,7 @@ struct SchoolView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .tint(.purple)
+                .tint(Theme.accent)
             }
             if !rows.isEmpty {
                 Chart(rows, id: \.key) { row in

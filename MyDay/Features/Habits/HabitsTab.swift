@@ -12,7 +12,8 @@ struct HabitsTab: View {
     @State private var editing: Habit?
     @State private var logScreen = false
 
-    private var active: [Habit] { habits.filter { !$0.isArchived } }
+    /// Water and protein live in Health → Nutrition now.
+    private var active: [Habit] { habits.filter { !$0.isArchived && $0.autoKey != "water" && $0.autoKey != "protein" } }
 
     var body: some View {
         let done = active.filter { $0.isComplete(on: Date()) }.count
@@ -54,7 +55,7 @@ struct HabitsTab: View {
                 Section {
                     Button { adding = true } label: { Label("New Habit", systemImage: "plus.circle.fill") }
                 } footer: {
-                    Text("Workouts live in Health → Gym and sleep comes from WHOOP, so they aren't habits here.")
+                    Text("Water, food, workouts and sleep live in Health, so they aren't habits here.")
                 }
             }
             .listSectionSpacing(14)

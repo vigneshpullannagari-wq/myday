@@ -9,241 +9,214 @@ struct MoneyView: View {
     @Query(sort: \Expense.date, order: .reverse) private var transactions: [Expense]
     @Query(sort: \MoneyAccount.order) private var accounts: [MoneyAccount]
     @Query(sort: \Budget.category) private var budgets: [Budget]
-    @Query(sort: \RecurringItem.dayOfMonth) private var recurring: [RecurringItem]
     @AppStorage(Prefs.monthlyBudget) private var monthlyBudget = 8000.0
     @AppStorage("money.setupDone") private var setupDone = false
+    @State private var quickAdd = false
     @State private var newKind: TxKind?
     @State private var editing: Expense?
     @State private var showSetup = false
-    @State private var editingBudget: Budget?
-    @State private var addBudget = false
-    @State private var editingRecurring: RecurringItem?
-    @State private var addRecurring = false
     @State private var router = AppRouter.shared
 
     private var now: Date { Date() }
 
     var body: some View {
-        let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
-        let spent = MoneyEngine.spent(in: now, transactions)
-        let received = MoneyEngine.received(in: now, transactions)
         NavigationStack {
-            List {
-                // Balance first
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Total balance").font(.subheadline).foregroundStyle(.secondary)
-                        Text(Fmt.money(total))
-                            .font(.system(size: 46, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                            .foregroundStyle(total < 0 ? .red : .primary)
-                            .minimumScaleFactor(0.6)
-                            .lineLimit(1)
+            ScrollView {
+                VStack(spacing: 18) {
+                    balanceCard
+                    addButtons
+                    monthCard
+                    categoriesCard
+                    recentCard
+                    NavigationLink { BudgetsPlanView() } label: {
                         HStack(spacing: 14) {
-                            Label("\(Fmt.money(spent)) spent", systemImage: "arrow.up.right")
-                            Label("\(Fmt.money(received)) in", systemImage: "arrow.down.left")
-                        }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        Text("in \(now.formatted(.dateTime.month(.wide)))").font(.caption).foregroundStyle(.tertiary)
-                    }
-                    .padding(.vertical, 6)
-
-                    HStack(spacing: 10) {
-                        actionButton("Expense", "minus", .red) { newKind = .expense }
-                        actionButton("Income", "plus", .green) { newKind = .income }
-                        actionButton("Transfer", "arrow.left.arrow.right", .blue) { newKind = .transfer }
-                    }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 12, trailing: 12))
-                }
-
-                // Accounts
-                Section("Accounts") {
-                    ForEach(accounts) { a in
-                        NavigationLink { AccountDetailView(account: a) } label: {
-                            HStack(spacing: 12) {
-                                IconTile(systemName: a.icon, color: a.type == "cash" ? .green : .blue)
-                                Text(a.name)
-                                Spacer()
-                                Text(Fmt.money(MoneyEngine.balance(a, accounts: accounts, transactions: transactions)))
-                                    .monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: "chart.pie.fill").font(.title3).foregroundStyle(Tint.money)
+                                .frame(width: 44, height: 44).background(Tint.money.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Budgets & Recurring").font(.headline)
+                                Text("Category limits, pocket money, recharges").font(.subheadline).foregroundStyle(.secondary)
                             }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
                         }
+                        .padding(16)
+                        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
+                    .buttonStyle(.plain)
                 }
-
-                // This month
-                Section {
-                    monthOverview(spent: spent, received: received)
-                } header: {
-                    Text("This Month")
-                }
-
-                // Budgets
-                Section {
-                    ForEach(budgets) { b in
-                        Button { editingBudget = b } label: { budgetRow(b) }.tint(.primary)
-                            .swipeActions { Button(role: .destructive) { context.delete(b); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
-                    }
-                    Button { addBudget = true } label: { Label("Add Category Budget", systemImage: "plus.circle.fill") }
-                } header: {
-                    Text("Budgets")
-                } footer: {
-                    if budgets.isEmpty { Text("Set a monthly limit for categories like Food or Shopping to see how much is left.") }
-                }
-
-                // Spending by category
-                categorySection
-
-                // Recurring
-                Section {
-                    ForEach(recurring) { r in
-                        Button { editingRecurring = r } label: {
-                            HStack(spacing: 12) {
-                                IconTile(systemName: r.isIncome ? "arrow.down.left" : MoneyCategory.icon(r.category), color: r.isIncome ? .green : Color(hex: MoneyCategory.colorHex(r.category)), size: 28)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(r.title)
-                                    Text("Every month on the \(ordinal(r.dayOfMonth))").font(.subheadline).foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text((r.isIncome ? "+" : "") + Fmt.money(r.amount)).monospacedDigit().foregroundStyle(r.isIncome ? .green : .secondary)
-                            }
-                        }
-                        .tint(.primary)
-                        .swipeActions { Button(role: .destructive) { context.delete(r); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
-                    }
-                    Button { addRecurring = true } label: { Label("Add Recurring", systemImage: "plus.circle.fill") }
-                } header: { Text("Recurring") } footer: {
-                    if recurring.isEmpty { Text("Pocket money, phone recharge, subscriptions. Added automatically each month.") }
-                }
-
-                // Recent
-                Section {
-                    if transactions.isEmpty {
-                        Text("No transactions yet").foregroundStyle(.secondary)
-                    }
-                    ForEach(transactions.prefix(8)) { t in
-                        Button { editing = t } label: { TransactionRow(transaction: t, accounts: accounts) }.tint(.primary)
-                            .swipeActions { Button(role: .destructive) { context.delete(t); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
-                    }
-                    if transactions.count > 8 {
-                        NavigationLink("All Transactions") { TransactionsView() }.foregroundStyle(Color.accentColor)
-                    }
-                } header: { Text("Recent") }
+                .padding(.horizontal)
+                .padding(.bottom, 30)
             }
-            .listSectionSpacing(24)
+            .background(Color(.systemGroupedBackground))
             .navigationTitle("Money")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Button { newKind = .expense } label: { Label("Expense", systemImage: "minus.circle") }
-                        Button { newKind = .income } label: { Label("Income", systemImage: "plus.circle") }
-                        Button { newKind = .transfer } label: { Label("Transfer", systemImage: "arrow.left.arrow.right") }
-                        Divider()
                         Button { showSetup = true } label: { Label("Edit Balances", systemImage: "slider.horizontal.3") }
-                    } label: { Image(systemName: "plus") }
+                        NavigationLink { TransactionsView() } label: { Label("All Transactions", systemImage: "list.bullet") }
+                    } label: { Image(systemName: "ellipsis") }
                 }
             }
+            .sheet(isPresented: $quickAdd) { QuickExpenseSheet() }
             .sheet(item: $newKind) { k in ExpenseEditorSheet(initialKind: k) }
             .sheet(item: $editing) { ExpenseEditorSheet(existing: $0) }
             .sheet(isPresented: $showSetup) { BalanceSetupSheet() }
-            .sheet(item: $editingBudget) { BudgetEditorSheet(existing: $0) }
-            .sheet(isPresented: $addBudget) { BudgetEditorSheet() }
-            .sheet(item: $editingRecurring) { RecurringEditorSheet(existing: $0) }
-            .sheet(isPresented: $addRecurring) { RecurringEditorSheet() }
             .onAppear {
                 MoneyEngine.ensureAccounts(context)
                 if !setupDone && !DemoData.isScreenshotMode { showSetup = true }
-                if router.showAddExpense { router.showAddExpense = false; newKind = .expense }
+                if router.showAddExpense { router.showAddExpense = false; quickAdd = true }
             }
-            .onChange(of: router.showAddExpense) { _, v in if v { router.showAddExpense = false; newKind = .expense } }
+            .onChange(of: router.showAddExpense) { _, v in if v { router.showAddExpense = false; quickAdd = true } }
         }
     }
 
-    private func actionButton(_ title: String, _ icon: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 46, height: 46)
-                    .background(Theme.accent.opacity(0.10), in: Circle())
-                Text(title).font(.caption.weight(.medium)).foregroundStyle(.primary)
+    // Balance card (looks like a bank card)
+    private var balanceCard: some View {
+        let total = MoneyEngine.total(accounts: accounts, transactions: transactions)
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Total balance").font(.subheadline.weight(.medium)).opacity(0.85)
+                Spacer()
+                Image(systemName: "indianrupeesign.circle.fill").font(.title2).opacity(0.85)
             }
-            .frame(maxWidth: .infinity)
+            Text(Fmt.money(total))
+                .font(.system(size: 44, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: 10) {
+                ForEach(accounts) { a in
+                    NavigationLink { AccountDetailView(account: a) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: a.icon)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(a.name).font(.caption).opacity(0.85)
+                                Text(Fmt.money(MoneyEngine.balance(a, accounts: accounts, transactions: transactions)))
+                                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .background(.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
-        .buttonStyle(.borderless)
+        .foregroundStyle(.white)
+        .padding(20)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(LinearGradient(colors: [Tint.money, Color(red: 0.42, green: 0.30, blue: 0.90)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(.white.opacity(0.10)).frame(width: 180).offset(x: 70, y: -80)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        }
+        .shadow(color: Tint.money.opacity(0.3), radius: 16, y: 8)
+        .padding(.top, 4)
     }
 
-    @ViewBuilder
-    private func monthOverview(spent: Double, received: Double) -> some View {
+    private var addButtons: some View {
+        HStack(spacing: 12) {
+            Button { quickAdd = true } label: {
+                Label("Add Expense", systemImage: "plus").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+            }
+            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large).tint(Tint.money)
+            Button { newKind = .income } label: { Image(systemName: "arrow.down.left").font(.headline).padding(.vertical, 8) }
+                .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.large).tint(.green)
+            Button { newKind = .transfer } label: { Image(systemName: "arrow.left.arrow.right").font(.headline).padding(.vertical, 8) }
+                .buttonStyle(.bordered).buttonBorderShape(.circle).controlSize(.large).tint(Tint.money)
+        }
+    }
+
+    private var monthCard: some View {
+        let spent = MoneyEngine.spent(in: now, transactions)
+        let received = MoneyEngine.received(in: now, transactions)
         let cal = Calendar.current
         let daysInMonth = cal.range(of: .day, in: .month, for: now)?.count ?? 30
-        let day = cal.component(.day, from: now)
-        let daysLeft = max(1, daysInMonth - day + 1)
+        let daysLeft = max(1, daysInMonth - cal.component(.day, from: now) + 1)
         let left = monthlyBudget - spent
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Monthly budget").foregroundStyle(.secondary)
-                Spacer()
-                Text("\(Fmt.money(spent)) of \(Fmt.money(monthlyBudget))").monospacedDigit()
+        let tint: Color = spent > monthlyBudget ? .red : Tint.money
+        return TintCard(tint: tint) {
+            CardHeader(title: now.formatted(.dateTime.month(.wide)), icon: "calendar", tint: tint, trailing: received > 0 ? "+\(Fmt.money(received)) in" : nil)
+            HStack(spacing: 20) {
+                ZStack {
+                    GradientRing(progress: spent / max(monthlyBudget, 1), tint: tint, lineWidth: 13)
+                    VStack(spacing: 0) {
+                        Text("\(Int(min(999, spent / max(monthlyBudget, 1) * 100)))%").font(.system(.title2, design: .rounded).weight(.bold))
+                        Text("of budget").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 110, height: 110)
+                VStack(alignment: .leading, spacing: 10) {
+                    big("Spent", Fmt.money(spent))
+                    big(left >= 0 ? "Left" : "Over", Fmt.money(abs(left)), color: left >= 0 ? .primary : .red)
+                    big("Per day", Fmt.money(max(0, left) / Double(daysLeft)), color: Tint.money)
+                }
             }
-            .font(.subheadline)
-            Gauge(value: min(spent, monthlyBudget), in: 0...max(monthlyBudget, 1)) { EmptyView() }
-                .gaugeStyle(.accessoryLinearCapacity)
-                .tint(spent > monthlyBudget ? .red : (spent > monthlyBudget * Double(day) / Double(daysInMonth) ? .orange : .green))
         }
-        .padding(.vertical, 4)
-        LabeledContent("Left to spend", value: left >= 0 ? Fmt.money(left) : "Over by \(Fmt.money(-left))")
-        LabeledContent("Per day for \(daysLeft) days", value: Fmt.money(max(0, left) / Double(daysLeft)))
-        LabeledContent("Average per day so far", value: Fmt.money(spent / Double(max(day, 1))))
-        LabeledContent("Net this month", value: (received - spent >= 0 ? "+" : "−") + Fmt.money(abs(received - spent)))
     }
 
-    private func budgetRow(_ b: Budget) -> some View {
-        let used = MoneyEngine.spent(in: now, transactions, category: b.category)
-        let color = Color(hex: MoneyCategory.colorHex(b.category))
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                IconTile(systemName: MoneyCategory.icon(b.category), color: color, size: 26)
-                Text(b.category)
-                Spacer()
-                Text(used > b.limit ? "Over by \(Fmt.money(used - b.limit))" : "\(Fmt.money(b.limit - used)) left")
-                    .font(.subheadline)
-                    .foregroundStyle(used > b.limit ? .red : .secondary)
-                    .monospacedDigit()
-            }
-            Gauge(value: min(used, b.limit), in: 0...max(b.limit, 1)) { EmptyView() }
-                .gaugeStyle(.accessoryLinearCapacity)
-                .tint(used > b.limit ? .red : color)
-            Text("\(Fmt.money(used)) of \(Fmt.money(b.limit))").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+    private func big(_ label: String, _ value: String, color: Color = .primary) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.system(.headline, design: .rounded)).monospacedDigit().foregroundStyle(color)
         }
-        .padding(.vertical, 4)
     }
 
     @ViewBuilder
-    private var categorySection: some View {
+    private var categoriesCard: some View {
         let rows = categoryTotals()
         if !rows.isEmpty {
-            Section("Where It Went") {
-                Chart(rows, id: \.key) { r in
-                    SectorMark(angle: .value("Amount", r.value), innerRadius: .ratio(0.62), angularInset: 1.5)
-                        .foregroundStyle(Color(hex: MoneyCategory.colorHex(r.key)).gradient)
-                        .cornerRadius(4)
-                }
-                .frame(height: 160)
-                .padding(.vertical, 6)
-                ForEach(rows, id: \.key) { r in
+            let maxV = rows.first?.value ?? 1
+            TintCard {
+                CardHeader(title: "Where It Went", icon: "chart.bar.fill", tint: Tint.money)
+                ForEach(rows.prefix(6), id: \.key) { r in
+                    let limit = budgets.first { $0.category == r.key }?.limit
                     NavigationLink { TransactionsView(category: r.key) } label: {
                         HStack(spacing: 12) {
-                            IconTile(systemName: MoneyCategory.icon(r.key), color: Color(hex: MoneyCategory.colorHex(r.key)), size: 28)
-                            Text(r.key)
-                            Spacer()
-                            Text(Fmt.money(r.value)).monospacedDigit().foregroundStyle(.secondary)
+                            Image(systemName: MoneyCategory.icon(r.key)).font(.subheadline).foregroundStyle(Color(hex: MoneyCategory.colorHex(r.key)))
+                                .frame(width: 32, height: 32)
+                                .background(Color(hex: MoneyCategory.colorHex(r.key)).opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(r.key).font(.subheadline.weight(.medium))
+                                    Spacer()
+                                    Text(limit.map { "\(Fmt.money(r.value)) / \(Fmt.money($0))" } ?? Fmt.money(r.value))
+                                        .font(.subheadline).monospacedDigit()
+                                        .foregroundStyle(limit.map { r.value > $0 ? Color.red : .secondary } ?? .secondary)
+                                }
+                                GeometryReader { g in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color(.tertiarySystemFill))
+                                        Capsule().fill(Color(hex: MoneyCategory.colorHex(r.key)).gradient)
+                                            .frame(width: max(6, g.size.width * min(1, r.value / (limit ?? maxV))))
+                                    }
+                                }
+                                .frame(height: 7)
+                            }
                         }
                     }
+                    .buttonStyle(.plain)
                 }
+            }
+        }
+    }
+
+    private var recentCard: some View {
+        TintCard {
+            HStack {
+                CardHeader(title: "Recent", icon: "clock.fill", tint: Tint.money)
+                NavigationLink("See All") { TransactionsView() }.font(.subheadline)
+            }
+            if transactions.isEmpty {
+                Text("No transactions yet. Tap Add Expense, or type \"250 swiggy\" on Today.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(transactions.prefix(6)) { t in
+                Button { editing = t } label: { TransactionRow(transaction: t, accounts: accounts) }
+                    .buttonStyle(.plain)
+                    .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { context.delete(t); try? context.save() } }
             }
         }
     }
@@ -254,10 +227,187 @@ struct MoneyView: View {
         for t in transactions where t.isSpend && t.date >= start { totals[t.category, default: 0] += t.amount }
         return totals.sorted { $0.value > $1.value }
     }
+}
 
-    private func ordinal(_ n: Int) -> String {
-        let f = NumberFormatter(); f.numberStyle = .ordinal
-        return f.string(from: NSNumber(value: n)) ?? "\(n)"
+// MARK: - Budgets & recurring page
+
+struct BudgetsPlanView: View {
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Expense.date, order: .reverse) private var transactions: [Expense]
+    @Query(sort: \Budget.category) private var budgets: [Budget]
+    @Query(sort: \RecurringItem.dayOfMonth) private var recurring: [RecurringItem]
+    @AppStorage(Prefs.monthlyBudget) private var monthlyBudget = 8000.0
+    @State private var editingBudget: Budget?
+    @State private var addBudget = false
+    @State private var editingRecurring: RecurringItem?
+    @State private var addRecurring = false
+
+    var body: some View {
+        List {
+            Section {
+                Stepper(value: $monthlyBudget, in: 500...200_000, step: 500) {
+                    LabeledContent("Monthly budget", value: Fmt.money(monthlyBudget))
+                }
+            } footer: { Text("Your overall spending limit for the month.") }
+            Section("Category Budgets") {
+                ForEach(budgets) { b in
+                    let used = MoneyEngine.spent(in: Date(), transactions, category: b.category)
+                    Button { editingBudget = b } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Label(b.category, systemImage: MoneyCategory.icon(b.category))
+                                Spacer()
+                                Text("\(Fmt.money(used)) / \(Fmt.money(b.limit))").monospacedDigit().foregroundStyle(used > b.limit ? .red : .secondary)
+                            }
+                            Gauge(value: min(used, b.limit), in: 0...max(b.limit, 1)) { EmptyView() }
+                                .gaugeStyle(.accessoryLinearCapacity).tint(used > b.limit ? .red : Tint.money)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .tint(.primary)
+                    .swipeActions { Button(role: .destructive) { context.delete(b); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
+                }
+                Button { addBudget = true } label: { Label("Add Category Budget", systemImage: "plus.circle.fill") }
+            }
+            Section {
+                ForEach(recurring) { r in
+                    Button { editingRecurring = r } label: {
+                        HStack {
+                            Label(r.title, systemImage: r.isIncome ? "arrow.down.left" : MoneyCategory.icon(r.category))
+                            Spacer()
+                            Text((r.isIncome ? "+" : "") + Fmt.money(r.amount)).monospacedDigit().foregroundStyle(r.isIncome ? .green : .secondary)
+                        }
+                    }
+                    .tint(.primary)
+                    .swipeActions { Button(role: .destructive) { context.delete(r); try? context.save() } label: { Label("Delete", systemImage: "trash") } }
+                }
+                Button { addRecurring = true } label: { Label("Add Recurring", systemImage: "plus.circle.fill") }
+            } header: { Text("Recurring") } footer: { Text("Added automatically each month on the day you choose.") }
+        }
+        .navigationTitle("Budgets & Recurring")
+        .sheet(item: $editingBudget) { BudgetEditorSheet(existing: $0) }
+        .sheet(isPresented: $addBudget) { BudgetEditorSheet() }
+        .sheet(item: $editingRecurring) { RecurringEditorSheet(existing: $0) }
+        .sheet(isPresented: $addRecurring) { RecurringEditorSheet() }
+    }
+}
+
+// MARK: - Quick expense (big keypad + category grid)
+
+struct QuickExpenseSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: \MoneyAccount.order) private var accounts: [MoneyAccount]
+    @State private var amount = ""
+    @State private var category = "Food"
+    @State private var accountID: UUID?
+    @State private var note = ""
+    @State private var saved = 0
+
+    private let cats = ["Food", "Transport", "Shopping", "Entertainment", "Bills", "Health", "Education", "Other"]
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Text("₹" + (amount.isEmpty ? "0" : amount))
+                    .font(.system(size: 56, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(amount.isEmpty ? .tertiary : .primary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                    ForEach(cats, id: \.self) { c in
+                        let col = Color(hex: MoneyCategory.colorHex(c))
+                        Button { withAnimation(.snappy) { category = c } } label: {
+                            VStack(spacing: 5) {
+                                Image(systemName: MoneyCategory.icon(c)).font(.title3)
+                                    .foregroundStyle(category == c ? .white : col)
+                                    .frame(width: 48, height: 48)
+                                    .background(category == c ? col : col.opacity(0.13), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                Text(c).font(.caption2).foregroundStyle(category == c ? .primary : .secondary).lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal)
+
+                HStack(spacing: 10) {
+                    Picker("Account", selection: $accountID) {
+                        ForEach(accounts) { a in Text(a.name).tag(Optional(a.id)) }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
+                    TextField("Note (optional)", text: $note)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                }
+                .padding(.horizontal)
+
+                keypad
+
+                Button { save() } label: {
+                    Text("Save").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large).tint(Tint.money)
+                .disabled(Double(amount) == nil || Double(amount) == 0)
+                .padding(.horizontal)
+            }
+            .padding(.bottom, 8)
+            .navigationTitle("Add Expense")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .onAppear {
+                MoneyEngine.ensureAccounts(context)
+                accountID = MoneyEngine.defaultAccountID(MoneyEngine.accounts(context))
+            }
+            .onChange(of: note) { _, n in
+                if n.count >= 3 { let g = SMSParser.guessCategory(n); if g != "Other" { category = g } }
+            }
+            .sensoryFeedback(.success, trigger: saved)
+        }
+        .presentationDetents([.large])
+    }
+
+    private var keypad: some View {
+        let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+            ForEach(keys, id: \.self) { k in
+                Button { press(k) } label: {
+                    Group {
+                        if k == "⌫" { Image(systemName: "delete.left") } else { Text(k) }
+                    }
+                    .font(.system(size: 26, weight: .medium, design: .rounded))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal)
+        .sensoryFeedback(.selection, trigger: amount)
+    }
+
+    private func press(_ k: String) {
+        withAnimation(.snappy(duration: 0.15)) {
+            if k == "⌫" { if !amount.isEmpty { amount.removeLast() }; return }
+            if k == "." { if amount.contains(".") { return }; amount += amount.isEmpty ? "0." : "." ; return }
+            if let dot = amount.firstIndex(of: "."), amount.distance(from: dot, to: amount.endIndex) > 2 { return }
+            if amount.count >= 8 { return }
+            if amount == "0" { amount = k } else { amount += k }
+        }
+    }
+
+    private func save() {
+        guard let v = Double(amount), v > 0 else { return }
+        let isCash = accounts.first { $0.id == accountID }?.type == "cash"
+        context.insert(Expense(amount: v, category: category, method: isCash ? "Cash" : "UPI", note: note, accountID: accountID))
+        try? context.save()
+        saved += 1
+        dismiss()
     }
 }
 

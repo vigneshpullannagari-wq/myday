@@ -37,11 +37,23 @@ enum CommandParser {
         }
         // Protein
         if first == "protein", let g = words.dropFirst().compactMap({ Double($0.filter { $0.isNumber || $0 == "." }) }).first {
-            guard let h = HabitEngine.habit("protein", context: context) else { return nil }
-            HabitEngine.add(h, g, context: context)
-            return Outcome(icon: "fork.knife", message: "Protein +\(Int(g)) g · \(Int(h.value(on: Date()))) g today") {
-                HabitEngine.add(h, -g, context: context)
-            }
+            let e = FoodEntry(name: "Protein", meal: Meal.now.rawValue, servings: 1, calories: g * 4, protein: g, carbs: 0, fat: 0)
+            context.insert(e); try? context.save()
+            let total = DayNutrition.of((try? context.fetch(FetchDescriptor<FoodEntry>())) ?? [], on: Date()).protein
+            return Outcome(icon: "fork.knife", message: "Protein +\(Int(g)) g · \(Int(total)) g today") { context.delete(e); try? context.save() }
+        }
+        // Food: "ate 2 roti", "had chicken biryani", "food dal"
+        if ["ate", "had", "food", "eat"].contains(first) {
+            var rest = words.dropFirst().joined(separator: " ")
+            var qty = 1.0
+            if let n = Double(rest.split(separator: " ").first.map(String.init) ?? "") { qty = n; rest = rest.split(separator: " ").dropFirst().joined(separator: " ") }
+            let q = rest.trimmingCharacters(in: .whitespaces)
+            guard !q.isEmpty else { return nil }
+            let match = FoodDatabase.items.first { $0.name.lowercased().hasPrefix(q) } ?? FoodDatabase.items.first { $0.name.lowercased().contains(q) || q.contains($0.name.lowercased().components(separatedBy: " ").first ?? "~") }
+            guard let f = match else { return Outcome(icon: "questionmark.circle", message: "Couldn't find \"\(q)\". Add it in Health → Nutrition.", undo: nil) }
+            let e = FoodEntry(name: f.name, meal: Meal.now.rawValue, servings: qty, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat)
+            context.insert(e); try? context.save()
+            return Outcome(icon: "fork.knife", message: "\(f.name) ×\(Fmt.weight(qty)) · \(Int(e.totalCalories)) kcal, \(Int(e.totalProtein)) g protein") { context.delete(e); try? context.save() }
         }
         // Screen time
         if first == "screen" || first == "screentime" || lower.hasPrefix("screen time") {

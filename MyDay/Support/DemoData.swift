@@ -16,6 +16,7 @@ enum DemoData {
         case "money": return .money
         case "health": return .health
         case "habits": return .habits
+        case "nutrition": AppRouter.shared.healthSegment = .nutrition; return .health
         default: return .today
         }
     }
@@ -91,6 +92,17 @@ enum DemoData {
         context.insert(r)
         context.insert(Expense(amount: 5000, category: "Income", method: "UPI", note: "Pocket money", date: now.startOfMonth.addingTimeInterval(9 * 3600), isIncome: true, accountID: accs.first?.id))
         for i in 1..<7 { context.insert(ScreenTimeLog(day: now.adding(days: -i), minutes: [190, 150, 240, 175, 130, 205][i - 1])) }
+        // Food
+        let foods: [(String, String, Double)] = [("Oats (cooked with milk)", "breakfast", 1), ("Egg (boiled)", "breakfast", 2), ("Chicken curry", "lunch", 1), ("Roti / chapati", "lunch", 3), ("Dal (cooked)", "lunch", 1), ("Whey protein", "snacks", 1), ("Banana", "snacks", 1)]
+        for (name, meal, qty) in foods {
+            if let f = FoodDatabase.items.first(where: { $0.name == name }) {
+                context.insert(FoodEntry(name: f.name, meal: meal, servings: qty, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat, date: at(0, meal == "breakfast" ? 8 : (meal == "lunch" ? 13 : 16))))
+            }
+        }
+        for i in 1..<7 {
+            context.insert(FoodEntry(name: "Day total", meal: "lunch", servings: 1, calories: [2300, 2650, 2100, 2480, 2900, 2200][i - 1], protein: 120, carbs: 280, fat: 70, date: at(-i, 13)))
+        }
+
         // Planner items for today
         let gymTask = TaskItem(title: "Gym", due: at(0, 18), hasTime: true); gymTask.endDue = at(0, 19, 15); context.insert(gymTask)
         context.insert(TaskItem(title: "Call dad", due: at(0, 12)))

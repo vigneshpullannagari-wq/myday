@@ -193,7 +193,7 @@ struct CommandBar: View {
     @State private var hint = 0
     @FocusState private var focused: Bool
 
-    static let examples = ["\"gym 6pm\"", "\"250 swiggy\"", "\"econ IA due fri\"", "\"water 500\"", "\"screen 3h20\"", "\"call dad\"", "\"study physics\"", "\"got 2000 pocket money\""]
+    static let examples = ["\"gym 6pm\"", "\"250 swiggy\"", "\"econ IA due fri\"", "\"water 500\"", "\"ate 2 roti\"", "\"protein 30\"", "\"screen 3h20\"", "\"call dad\"", "\"study physics\""]
 
     var body: some View {
         VStack(spacing: 8) {

@@ -9,6 +9,7 @@ struct HealthTab: View {
             Group {
                 switch router.healthSegment {
                 case .body: BodyView()
+                case .nutrition: NutritionView()
                 case .gym: GymView()
                 }
             }
@@ -19,7 +20,7 @@ struct HealthTab: View {
                         ForEach(HealthSegment.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    .frame(width: 270)
                 }
             }
         }

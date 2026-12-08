@@ -39,7 +39,7 @@ enum AppContainer {
 }
 
 enum AppTab: Hashable { case today, school, health, money, habits }
-enum HealthSegment: String, CaseIterable { case body = "Body", gym = "Gym" }
+enum HealthSegment: String, CaseIterable { case body = "Body", nutrition = "Nutrition", gym = "Gym" }
 
 @MainActor
 @Observable

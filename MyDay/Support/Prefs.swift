@@ -20,6 +20,11 @@ enum Prefs {
     static let weightStep = "pref.weightStep"
     static let screenGoal = "pref.screenGoal"             // minutes
     static let notifyScreen = "pref.notify.screen"
+    static let kcalTarget = "pref.kcal"
+    static let proteinTarget = "pref.protein"
+    static let carbsTarget = "pref.carbs"
+    static let fatTarget = "pref.fat"
+    static let waterTarget = "pref.water"
     static let appearance = "pref.appearance"             // "light" | "system" | "dark"
     static let didSeed = "pref.didSeed.v1"
     static let onboarded = "pref.onboarded.v1"
@@ -40,6 +45,7 @@ enum Prefs {
             weightStep: 2.5,
             screenGoal: 180,
             appearance: "light",
+            kcalTarget: 2500.0, proteinTarget: 140.0, carbsTarget: 300.0, fatTarget: 75.0, waterTarget: 3000.0,
             notifyScreen: true
         ])
     }
