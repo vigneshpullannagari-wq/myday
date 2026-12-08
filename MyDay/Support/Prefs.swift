@@ -26,7 +26,7 @@ enum Prefs {
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
             name: "Vignesh",
-            appLock: true,
+            appLock: false,
             subjects: defaultSubjects.joined(separator: "|"),
             monthlyBudget: 8000.0,
             wakeHour: 6, wakeMinute: 30,

@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(Prefs.name) private var name = "Vignesh"
-    @AppStorage(Prefs.appLock) private var appLock = true
+    @AppStorage(Prefs.appLock) private var appLock = false
     @AppStorage(Prefs.monthlyBudget) private var budget = 8000.0
     @AppStorage(Prefs.notifyMorning) private var notifyMorning = true
     @AppStorage(Prefs.notifyEvening) private var notifyEvening = true
