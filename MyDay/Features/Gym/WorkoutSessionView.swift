@@ -189,6 +189,7 @@ struct WorkoutSessionView: View {
 
 struct ExerciseSection: View {
     @Environment(\.modelContext) private var context
+    @State private var plateWeight: Double?
     let session: WorkoutSession
     let exercise: String
     let sessions: [WorkoutSession]
@@ -224,6 +225,7 @@ struct ExerciseSection: View {
                 if allDone { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
                 Spacer()
                 Menu {
+                    Button("Plate Calculator", systemImage: "circle.grid.2x1") { plateWeight = sets.first(where: { !$0.isDone })?.weight ?? sets.last?.weight ?? 60 }
                     Button("Add Set", systemImage: "plus") { GymEngine.addSet(to: exercise, in: session, context: context) }
                     Menu("Rest Time") {
                         ForEach(ExerciseConfigSheet.rests, id: \.self) { r in
@@ -246,8 +248,13 @@ struct ExerciseSection: View {
                 }
             }
         }
+        .sheet(item: Binding(get: { plateWeight.map { PlateTarget(weight: $0) } }, set: { plateWeight = $0?.weight })) { t in
+            PlateCalculatorSheet(target: t.weight)
+        }
     }
 }
+
+struct PlateTarget: Identifiable { let weight: Double; var id: Double { weight } }
 
 struct SetRowView: View {
     @Environment(\.modelContext) private var context

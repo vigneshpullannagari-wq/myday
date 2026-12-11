@@ -6,8 +6,11 @@ import ActivityKit
 struct MyDayWidgetBundle: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        FuelWidget()
+        BedtimeWidget()
         RecoveryAccessoryWidget()
         NextUpAccessoryWidget()
+        BedtimeAccessoryWidget()
         StudyLiveActivity()
     }
 }
@@ -169,6 +172,127 @@ struct TodayWidgetView: View {
                 Text(item.subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+    }
+}
+
+// MARK: - Fuel (calories, protein, water)
+
+struct FuelWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "FuelWidget", provider: Provider()) { entry in
+            FuelView(d: entry.data)
+                .containerBackground(.fill.tertiary, for: .widget)
+                .widgetURL(URL(string: "myday://food"))
+        }
+        .configurationDisplayName("Food & Water")
+        .description("Calories, protein and water today.")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
+struct FuelView: View {
+    @Environment(\.widgetFamily) private var family
+    let d: WidgetData
+    private let food = Color(red: 0.98, green: 0.55, blue: 0.24)
+    private let protein = Color(red: 0.93, green: 0.36, blue: 0.40)
+    private let water = Color(red: 0.20, green: 0.60, blue: 0.95)
+
+    var body: some View {
+        if family == .systemSmall {
+            VStack(alignment: .leading, spacing: 8) {
+                ZStack {
+                    RingView(progress: d.calories / max(d.caloriesTarget, 1), color: food, width: 8)
+                    VStack(spacing: 0) {
+                        Text("\(Int(max(0, d.caloriesTarget - d.calories)))").font(.system(.headline, design: .rounded).bold())
+                        Text("kcal left").font(.system(size: 8, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 66, height: 66)
+                Label("\(Int(d.protein))/\(Int(d.proteinTarget)) g", systemImage: "fork.knife").font(.caption2.bold()).foregroundStyle(protein)
+                Label(String(format: "%.1f/%.1f L", d.water / 1000, d.waterTarget / 1000), systemImage: "drop.fill").font(.caption2.bold()).foregroundStyle(water)
+            }
+        } else {
+            HStack(spacing: 16) {
+                ZStack {
+                    RingView(progress: d.calories / max(d.caloriesTarget, 1), color: food, width: 10)
+                    VStack(spacing: 0) {
+                        Text("\(Int(d.calories))").font(.system(.title3, design: .rounded).bold())
+                        Text("of \(Int(d.caloriesTarget))").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 90, height: 90)
+                VStack(alignment: .leading, spacing: 10) {
+                    bar("Protein", d.protein, d.proteinTarget, "g", protein)
+                    bar("Water", d.water / 1000, d.waterTarget / 1000, "L", water)
+                    Link(destination: URL(string: "myday://water")!) {
+                        Label("+250 ml water", systemImage: "plus.circle.fill").font(.caption.bold()).foregroundStyle(water)
+                    }
+                }
+            }
+        }
+    }
+
+    private func bar(_ t: String, _ v: Double, _ target: Double, _ unit: String, _ c: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(t) \(unit == "L" ? String(format: "%.1f", v) : "\(Int(v))") / \(unit == "L" ? String(format: "%.1f", target) : "\(Int(target))") \(unit)").font(.caption2.bold())
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(c.opacity(0.2))
+                    Capsule().fill(c).frame(width: g.size.width * min(1, v / max(target, 0.01)))
+                }
+            }
+            .frame(height: 6)
+        }
+    }
+}
+
+// MARK: - Bedtime
+
+struct BedtimeWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BedtimeWidget", provider: Provider()) { entry in
+            VStack(alignment: .leading, spacing: 6) {
+                Label("Bedtime", systemImage: "bed.double.fill").font(.caption.bold()).foregroundStyle(Color(red: 0.55, green: 0.47, blue: 0.98))
+                if let b = entry.data.bedtime {
+                    Text(b, style: .time).font(.system(.title, design: .rounded).bold()).minimumScaleFactor(0.6)
+                    if b > Date() {
+                        Text("in \(Text(b, style: .relative))").font(.caption2).foregroundStyle(.secondary)
+                    } else {
+                        Text("Time for bed").font(.caption2).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Connect WHOOP").font(.headline)
+                }
+                Spacer(minLength: 0)
+                if let a = entry.data.allowance {
+                    Label("₹\(Int(a)) to spend today", systemImage: "indianrupeesign").font(.caption2.bold()).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .containerBackground(.fill.tertiary, for: .widget)
+            .widgetURL(URL(string: "myday://today"))
+        }
+        .configurationDisplayName("Bedtime")
+        .description("Your ideal bedtime tonight from WHOOP.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
+struct BedtimeAccessoryWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "BedtimeAccessory", provider: Provider()) { entry in
+            Group {
+                if let b = entry.data.bedtime {
+                    Text("Bed by \(b, style: .time)")
+                } else {
+                    Text("My Day")
+                }
+            }
+            .containerBackground(.clear, for: .widget)
+        }
+        .configurationDisplayName("Bedtime")
+        .description("Ideal bedtime on your Lock Screen.")
+        .supportedFamilies([.accessoryInline])
     }
 }
 

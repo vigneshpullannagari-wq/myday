@@ -194,6 +194,7 @@ struct FoodPickerSheet: View {
     @State private var search = ""
     @State private var picked: FoodItem?
     @State private var quickAdd = false
+    @State private var scanning = false
 
     private var allFoods: [FoodItem] {
         saved.map { FoodItem(name: $0.name, serving: $0.serving, calories: $0.calories, protein: $0.protein, carbs: $0.carbs, fat: $0.fat, category: "My foods") } + FoodDatabase.items
@@ -219,6 +220,7 @@ struct FoodPickerSheet: View {
                 .listRowInsets(EdgeInsets())
 
                 Section {
+                    Button { scanning = true } label: { Label("Scan a Barcode", systemImage: "barcode.viewfinder") }
                     Button { quickAdd = true } label: { Label("Quick Add Calories and Macros", systemImage: "square.and.pencil") }
                 }
                 if search.isEmpty && !recentFoods.isEmpty {
@@ -236,6 +238,7 @@ struct FoodPickerSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
             .sheet(item: $picked) { f in FoodAmountSheet(food: f, meal: mealSel, day: day).presentationDetents([.medium]) }
             .sheet(isPresented: $quickAdd) { QuickMacroSheet(meal: mealSel, day: day, initialName: search) }
+            .fullScreenCover(isPresented: $scanning) { BarcodeFoodSheet(meal: mealSel, day: day) }
             .onAppear { mealSel = meal }
         }
     }

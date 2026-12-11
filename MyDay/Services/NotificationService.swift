@@ -66,13 +66,29 @@ enum NotificationService {
             for offset in 0..<7 {
                 let day = now.startOfDay.adding(days: offset)
                 guard let at = cal.date(bySettingHour: wakeH, minute: wakeM, second: 0, of: day)?.addingTimeInterval(15 * 60) else { continue }
-                var parts: [String] = []
-                if let split = splitDays.first(where: { $0.weekdays.contains(day.weekday) }) { parts.append("\(split.name) day") }
-                let due = tasks.filter { $0.due?.isSameDay(as: day) ?? false }
-                if !due.isEmpty { parts.append("\(due.count) due today") }
-                let study = events.filter { $0.isStudy && $0.start.isSameDay(as: day) }
-                if !study.isEmpty { parts.append("\(study.count) study \(study.count == 1 ? "block" : "blocks")") }
-                let body = parts.isEmpty ? "Your recovery and plan for today." : parts.joined(separator: " · ")
+                var lines: [String] = []
+                // Body (only known for today, after WHOOP has scored the night)
+                if offset == 0, let r = WhoopService.shared.todayRecovery?.score?.recoveryScore {
+                    var b = "\(Int(r))% recovered"
+                    if let s = WhoopService.shared.lastSleep, s.end.isSameDay(as: day) { b += ", slept \(Fmt.duration(ms: s.asleepMilli))" }
+                    lines.append(b + ".")
+                }
+                var plan: [String] = []
+                if let split = splitDays.first(where: { $0.weekdays.contains(day.weekday) }) { plan.append("\(split.name) day") }
+                let timed = (events.filter { $0.start.isSameDay(as: day) }.map { ($0.start, $0.isStudy ? "\(SubjectStyle.short($0.subject ?? $0.title)) study" : $0.title) } +
+                             tasks.filter { $0.hasTime && ($0.due?.isSameDay(as: day) ?? false) }.map { ($0.due!, $0.title) }).sorted { $0.0 < $1.0 }
+                if let first = timed.first { plan.append("first: \(first.1) at \(Fmt.time.string(from: first.0))") }
+                let school = tasks.filter { $0.isSchool && ($0.due.map { $0.isSameDay(as: day) || $0.isSameDay(as: day.adding(days: 1)) } ?? false) }
+                if let s = school.first { plan.append("\(SubjectStyle.short(s.subject ?? "")) \(s.title) due \(s.due!.isSameDay(as: day) ? "today" : "tomorrow")") }
+                if !plan.isEmpty { lines.append(plan.joined(separator: " · ").capitalizedFirst + ".") }
+                let budget = d.double(forKey: Prefs.monthlyBudget)
+                if budget > 0 {
+                    let tx = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+                    let spent = MoneyEngine.spent(in: day, tx)
+                    let daysLeft = max(1, (cal.range(of: .day, in: .month, for: day)?.count ?? 30) - cal.component(.day, from: day) + 1)
+                    lines.append("\(Fmt.money(max(0, budget - spent) / Double(daysLeft))) to spend today.")
+                }
+                let body = lines.isEmpty ? "Your recovery and plan for today." : lines.joined(separator: " ")
                 add("morning.\(offset)", "Good morning, \(Prefs.userName)", body, at)
             }
         }

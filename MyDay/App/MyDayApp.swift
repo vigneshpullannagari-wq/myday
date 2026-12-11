@@ -24,6 +24,9 @@ struct MyDayApp: App {
                 .tint(Theme.accent)
         }
         .modelContainer(container)
+        .backgroundTask(.appRefresh(BackgroundRefresh.id)) {
+            await BackgroundRefresh.run()
+        }
     }
 }
 
@@ -58,4 +61,31 @@ final class AppRouter {
     func openGym() { tab = .health; healthSegment = .gym }
     /// Opens the in-progress workout (used by screenshots / deep links).
     var resumeSessionNow = false
+}
+
+import BackgroundTasks
+
+/// Refreshes WHOOP early in the morning so the morning notification has real recovery numbers.
+enum BackgroundRefresh {
+    static let id = "com.vignesh.myday.refresh"
+
+    static func schedule() {
+        let req = BGAppRefreshTaskRequest(identifier: id)
+        let d = UserDefaults.standard
+        let cal = Calendar.current
+        var wake = cal.date(bySettingHour: d.integer(forKey: Prefs.wakeHour), minute: d.integer(forKey: Prefs.wakeMinute), second: 0, of: Date()) ?? Date()
+        if wake < Date() { wake = wake.adding(days: 1) }
+        req.earliestBeginDate = wake.addingTimeInterval(-40 * 60)
+        try? BGTaskScheduler.shared.submit(req)
+    }
+
+    @MainActor
+    static func run() async {
+        schedule()
+        await WhoopService.shared.refresh(force: true)
+        let context = AppContainer.shared.mainContext
+        MoneyEngine.applyRecurring(context)
+        NotificationService.rescheduleAll(context: context)
+        SharedSnapshot.update()
+    }
 }

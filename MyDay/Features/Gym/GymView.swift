@@ -10,6 +10,7 @@ struct GymView: View {
     @State private var editing: SplitDay?
     @State private var previewing: SplitDay?
     @State private var showTimers = false
+    @State private var showPlates = false
     @State private var whoop = WhoopService.shared
 
     private var unfinished: WorkoutSession? { sessions.first { !$0.isFinished } }
@@ -26,13 +27,17 @@ struct GymView: View {
 
                 workoutsSection
                 weekSection
+                if !finished.isEmpty { muscleSection }
                 if !finished.isEmpty { historySection }
                 if !finished.isEmpty { progressSection }
             }
             .listSectionSpacing(24)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showTimers = true } label: { Image(systemName: "timer") }
+                    Menu {
+                        Button { showTimers = true } label: { Label("Timers", systemImage: "timer") }
+                        Button { showPlates = true } label: { Label("Plate Calculator", systemImage: "circle.grid.2x1") }
+                    } label: { Image(systemName: "timer") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -48,6 +53,7 @@ struct GymView: View {
                     .presentationDetents([.medium, .large])
             }
             .sheet(isPresented: $showTimers) { TimersView() }
+            .sheet(isPresented: $showPlates) { PlateCalculatorSheet(target: 60) }
             .onAppear(perform: consumePending)
             .onChange(of: AppRouter.shared.pendingWorkoutID) { _, _ in consumePending() }
             .onChange(of: AppRouter.shared.resumeSessionNow) { _, _ in consumePending() }
@@ -212,6 +218,30 @@ struct GymView: View {
             LabeledContent("Volume", value: "\(Fmt.number(volume)) kg")
             LabeledContent("Sets", value: "\(thisWeek.reduce(0) { $0 + $1.doneSetCount })")
         }
+    }
+
+    private var muscleSection: some View {
+        let weekStart = Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        var sets: [String: Int] = [:]
+        for sess in finished where sess.start >= weekStart {
+            for st in (sess.sets ?? []) where st.isDone {
+                let m = ExerciseLibrary.muscle(for: st.exercise) ?? "Other"
+                sets[m, default: 0] += 1
+            }
+        }
+        let rows = ExerciseLibrary.muscles.filter { $0 != "Cardio" }.map { (muscle: $0, sets: sets[$0] ?? 0) }
+        return Section {
+            Chart(rows, id: \.muscle) { r in
+                BarMark(x: .value("Sets", r.sets), y: .value("Muscle", r.muscle))
+                    .foregroundStyle(r.sets >= 10 ? Color.green.gradient : (r.sets > 0 ? Theme.accent.gradient : Color.gray.opacity(0.3).gradient))
+                    .cornerRadius(4)
+                    .annotation(position: .trailing) { Text("\(r.sets)").font(.caption2).foregroundStyle(.secondary) }
+                RuleMark(x: .value("Target", 10)).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            .chartXAxis(.hidden)
+            .frame(height: CGFloat(rows.count) * 24)
+            .padding(.vertical, 6)
+        } header: { Text("Sets per Muscle This Week") } footer: { Text("About 10+ hard sets per muscle per week is a common growth target.") }
     }
 
     private var historySection: some View {

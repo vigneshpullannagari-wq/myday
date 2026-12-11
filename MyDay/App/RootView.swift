@@ -77,6 +77,7 @@ struct RootView: View {
                 lock.didEnterBackground()
                 NotificationService.rescheduleAll(context: context)
                 SharedSnapshot.update()
+                BackgroundRefresh.schedule()
             case .active:
                 lock.willEnterForeground()
                 timer.tick()
@@ -96,6 +97,10 @@ struct RootView: View {
             case "task": router.tab = .today; router.showQuickAddTask = true
             case "expense": router.tab = .money; router.showAddExpense = true
             case "gym": router.openGym()
+            case "water":
+                if let h = HabitEngine.habit("water", context: context) { HabitEngine.add(h, 250, context: context) }
+                router.tab = .health; router.healthSegment = .nutrition
+            case "food": router.tab = .health; router.healthSegment = .nutrition
             default: break
             }
         }

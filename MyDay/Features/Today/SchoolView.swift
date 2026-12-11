@@ -15,6 +15,7 @@ struct SchoolView: View {
     @State private var addStudy = false
     @State private var editingEvent: PlanEvent?
     @State private var planDay = Date()
+    @State private var autoPlan = false
 
     private var schoolTasks: [TaskItem] { allTasks.filter(\.isSchool) }
     private var weekStart: Date { Calendar.current.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date().adding(days: -6) }
@@ -59,6 +60,7 @@ struct SchoolView: View {
             .sheet(item: $editingTask) { TaskEditorSheet(existing: $0) }
             .sheet(isPresented: $addStudy) { EventEditorSheet(defaultDate: planDay, studyOnly: true) }
             .sheet(item: $editingEvent) { EventEditorSheet(existing: $0, studyOnly: true) }
+            .sheet(isPresented: $autoPlan) { AutoPlanSheet() }
         }
     }
 
@@ -221,6 +223,11 @@ struct SchoolView: View {
                 CardHeader(title: "Study Plan", icon: "calendar", tint: Tint.focus)
                 Button { addStudy = true } label: { Image(systemName: "plus.circle.fill").font(.title2) }.tint(Tint.focus)
             }
+            Button { autoPlan = true } label: {
+                Label("Plan My Week Automatically", systemImage: "wand.and.stars").font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 4)
+            }
+            .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(Tint.focus)
             HStack(spacing: 6) {
                 ForEach(days, id: \.self) { d in
                     let sel = d.isSameDay(as: planDay)

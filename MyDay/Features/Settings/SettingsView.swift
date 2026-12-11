@@ -52,6 +52,12 @@ struct SettingsView: View {
                 }
             } header: { Text("Connections") }
 
+            Section {
+                NavigationLink { AutomationGuideView() } label: {
+                    Label("Auto-log Bank SMS, Siri and Action Button", systemImage: "wand.and.stars")
+                }
+            } header: { Text("Automations") }
+
             Section("Appearance") {
                 Picker("Theme", selection: $appearance) {
                     Text("Light").tag("light")
@@ -186,5 +192,44 @@ enum Backup {
         try? context.save()
         UserDefaults.standard.set(false, forKey: Prefs.didSeed)
         Seeder.seedIfNeeded(context)
+    }
+}
+
+
+struct AutomationGuideView: View {
+    var body: some View {
+        List {
+            Section {
+                step(1, "Open the Shortcuts app → Automation → New Automation → Message.")
+                step(2, "Message Contains: debited. Leave Sender empty. Choose Run Immediately.")
+                step(3, "Tap Next → New Blank Automation → Add Action → search \"My Day\" → Log bank SMS.")
+                step(4, "Tap the Message text field and pick Shortcut Input → Content. Done.")
+                step(5, "Repeat with Message Contains: credited, to log money you receive.")
+            } header: {
+                Text("Log expenses from bank SMS automatically")
+            } footer: {
+                Text("Every UPI or card debit SMS is added to Money with the amount, shop and a guessed category. OTPs and declined payments are ignored, and duplicates are skipped.")
+            }
+            Section {
+                step(1, "Say \"Hey Siri, tell My Day\", then say what to add: \"250 Swiggy\", \"ate 2 roti\", \"gym at 6\".")
+                step(2, "Action button: Settings → Action Button → Shortcut → My Day → Tell My Day.")
+                step(3, "Also available: Log water, Log protein, Start study timer.")
+            } header: {
+                Text("Siri and the Action Button")
+            }
+            Section {
+                step(1, "Home Screen: long-press → Edit → Add Widget → My Day. Pick Today, Food & Water, or Bedtime.")
+                step(2, "Lock Screen: long-press → Customize → Lock Screen → add Recovery, Next up, or Bedtime.")
+            } header: { Text("Widgets") }
+        }
+        .navigationTitle("Automations")
+    }
+
+    private func step(_ n: Int, _ t: String) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text("\(n)").font(.caption.bold()).foregroundStyle(.white).frame(width: 22, height: 22).background(Theme.accent, in: Circle())
+            Text(t).font(.subheadline)
+        }
+        .padding(.vertical, 2)
     }
 }

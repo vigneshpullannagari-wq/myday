@@ -18,6 +18,14 @@ struct WidgetData: Codable {
     var workoutName: String?
     var workoutDone: Bool = false
     var items: [Item] = []
+    var bedtime: Date? = nil
+    var calories: Double = 0
+    var caloriesTarget: Double = 2500
+    var protein: Double = 0
+    var proteinTarget: Double = 140
+    var water: Double = 0
+    var waterTarget: Double = 3000
+    var allowance: Double? = nil
     var updatedAt: Date = Date()
 
     static let fileName = "widget-data.json"
@@ -52,7 +60,7 @@ struct WidgetData: Codable {
         Item(title: "Econ IA draft", subtitle: "Economics HL", date: Date().addingTimeInterval(86400), kind: "school", colorHex: "34C759"),
         Item(title: "Study · Physics", subtitle: "5:00 PM", date: Date().addingTimeInterval(3600 * 3), kind: "study", colorHex: "8C78FA"),
         Item(title: "Charge car", subtitle: "Today", date: Date(), kind: "task", colorHex: "FF8A3D")
-    ])
+    ], bedtime: Calendar.current.date(bySettingHour: 22, minute: 40, second: 0, of: Date()), calories: 1420, caloriesTarget: 2500, protein: 82, proteinTarget: 140, water: 1750, waterTarget: 3000, allowance: 420)
 }
 
 #if canImport(ActivityKit)

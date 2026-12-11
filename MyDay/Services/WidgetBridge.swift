@@ -38,6 +38,21 @@ enum SharedSnapshot {
                                      colorHex: t.isSchool ? SubjectStyle.colorHex(t.subject) : "FF8A3D")))
         }
         data.items = items.sorted { $0.0 < $1.0 }.prefix(8).map(\.1)
+        data.bedtime = whoop.isConnected ? WhoopInsights.idealBedtime : nil
+        let foods = (try? context.fetch(FetchDescriptor<FoodEntry>())) ?? []
+        let n = DayNutrition.of(foods, on: now)
+        data.calories = n.calories; data.protein = n.protein
+        data.caloriesTarget = NutritionTargets.calories; data.proteinTarget = NutritionTargets.protein
+        data.water = HabitEngine.habit("water", context: context)?.value(on: now) ?? 0
+        data.waterTarget = NutritionTargets.water
+        let budget = UserDefaults.standard.double(forKey: Prefs.monthlyBudget)
+        if budget > 0 {
+            let tx = (try? context.fetch(FetchDescriptor<Expense>())) ?? []
+            let spent = MoneyEngine.spent(in: now, tx)
+            let cal = Calendar.current
+            let daysLeft = max(1, (cal.range(of: .day, in: .month, for: now)?.count ?? 30) - cal.component(.day, from: now) + 1)
+            data.allowance = max(0, budget - spent) / Double(daysLeft)
+        }
         data.updatedAt = now
         data.save()
         WidgetCenter.shared.reloadAllTimelines()
