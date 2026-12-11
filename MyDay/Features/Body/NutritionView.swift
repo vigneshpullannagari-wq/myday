@@ -24,10 +24,10 @@ struct NutritionView: View {
         ScrollView {
             VStack(spacing: 16) {
                 dayPicker
-                caloriesCard(n)
+                DetailLinkCard { NutritionHistoryView() } content: { caloriesCard(n) }
                 waterCard
                 ForEach(Meal.allCases) { m in mealCard(m) }
-                weekCard
+                DetailLinkCard { NutritionHistoryView() } content: { weekCard }
             }
             .padding(.horizontal)
             .padding(.bottom, 30)
@@ -99,7 +99,13 @@ struct NutritionView: View {
             HStack(spacing: 18) {
                 WaterGlass(progress: ml / max(waterT, 1)).frame(width: 64, height: 86)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Water").font(.subheadline).foregroundStyle(.secondary)
+                    NavigationLink { WaterHistoryView() } label: {
+                        HStack(spacing: 4) {
+                            Text("Water").font(.subheadline).foregroundStyle(.secondary)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                    }
+                    .buttonStyle(.plain)
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(String(format: "%.1f", ml / 1000)).font(.system(size: 34, weight: .bold, design: .rounded)).monospacedDigit()
                             .contentTransition(.numericText())

@@ -230,6 +230,9 @@ jobs:
             shoot -tab $tab; t 60 xcrun simctl io "$UDID" screenshot "shots/dark-${tab}.png"
           done
           xcrun simctl ui "$UDID" appearance light
+          for m in sleep recovery hrv strain; do
+            shoot -tab health -screen metric-$m; t 60 xcrun simctl io "$UDID" screenshot "shots/light-metric-$m.png"
+          done
           for tab in today school; do
             shoot -tab $tab; t 60 xcrun simctl io "$UDID" screenshot "shots/light-${tab}.png"
           done

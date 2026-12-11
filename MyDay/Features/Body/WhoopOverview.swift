@@ -9,6 +9,7 @@ struct BodyView: View {
     @State private var whoop = WhoopService.shared
     @State private var health = HealthService.shared
     @State private var showScreen = false
+    @State private var demoMetric: HealthMetric?
     @AppStorage(Prefs.screenGoal) private var screenGoal = 180
 
     var body: some View {
@@ -24,13 +25,19 @@ struct BodyView: View {
                         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Tint.recovery)
                     }
                 } else {
-                    recoveryCard
-                    sleepCard
+                    DetailLinkCard { MetricDetailView(metric: .recovery) } content: { recoveryCard }
+                    DetailLinkCard { MetricDetailView(metric: .sleep) } content: { sleepCard }
                     vitalsCard
-                    activityCard
+                    DetailLinkCard { MetricDetailView(metric: .strain) } content: { activityCard }
                 }
-                if HealthService.isAvailable { stepsCard }
-                screenCard
+                if HealthService.isAvailable {
+                    if health.isAuthorized {
+                        DetailLinkCard { MetricDetailView(metric: .steps) } content: { stepsCard }
+                    } else {
+                        stepsCard
+                    }
+                }
+                DetailLinkCard { MetricDetailView(metric: .screen) } content: { screenCard }
                 if whoop.isConnected {
                     NavigationLink { BodyTrendsView() } label: {
                         HStack {
@@ -54,6 +61,12 @@ struct BodyView: View {
         .refreshable { await whoop.refresh(force: true); await health.refresh() }
         .task { await health.refresh() }
         .sheet(isPresented: $showScreen) { ScreenTimeSheet() }
+        .navigationDestination(item: $demoMetric) { MetricDetailView(metric: $0) }
+        .onAppear {
+            #if DEBUG
+            if let s = DemoData.requestedScreen, s.hasPrefix("metric-") { demoMetric = HealthMetric(rawValue: String(s.dropFirst(7))) }
+            #endif
+        }
     }
 
     // MARK: Recovery + strain
@@ -171,21 +184,32 @@ struct BodyView: View {
         let hrv = WhoopInsights.trend(whoop.hrv(days: 8))
         let rhr = WhoopInsights.trend(whoop.rhr(days: 8))
         return TintCard(tint: Theme.mint) {
-            CardHeader(title: "Vitals", icon: "waveform.path.ecg", tint: Theme.mint, trailing: "vs your 7-day average")
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
-                vital("HRV", score?.hrvRmssdMilli.map { "\(Int($0)) ms" }, delta: hrv?.pct, higherIsBetter: true)
-                vital("Resting HR", score?.restingHeartRate.map { "\(Int($0)) bpm" }, delta: rhr?.pct, higherIsBetter: false)
-                vital("Blood oxygen", score?.spo2Percentage.map { "\(Int($0))%" }, delta: nil, higherIsBetter: true)
-                vital("Skin temp", score?.skinTempCelsius.map { String(format: "%.1f°C", $0) }, delta: nil, higherIsBetter: true)
-                vital("Respiratory", whoop.lastSleep?.score?.respiratoryRate.map { String(format: "%.1f rpm", $0) }, delta: nil, higherIsBetter: true)
-                vital("Sleep debt", Fmt.duration(ms: WhoopInsights.sleepDebtMilli), delta: nil, higherIsBetter: false)
+            CardHeader(title: "Vitals", icon: "waveform.path.ecg", tint: Theme.mint, trailing: "tap any for details")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                vital(.hrv, "HRV", score?.hrvRmssdMilli.map { "\(Int($0)) ms" }, delta: hrv?.pct, higherIsBetter: true)
+                vital(.rhr, "Resting HR", score?.restingHeartRate.map { "\(Int($0)) bpm" }, delta: rhr?.pct, higherIsBetter: false)
+                vital(.spo2, "Blood oxygen", score?.spo2Percentage.map { "\(Int($0))%" }, delta: nil, higherIsBetter: true)
+                vital(.skinTemp, "Skin temp", score?.skinTempCelsius.map { String(format: "%.1f°C", $0) }, delta: nil, higherIsBetter: true)
+                vital(.respiratory, "Respiratory", whoop.lastSleep?.score?.respiratoryRate.map { String(format: "%.1f rpm", $0) }, delta: nil, higherIsBetter: true)
+                vital(.sleepDebt, "Sleep debt", Fmt.duration(ms: WhoopInsights.sleepDebtMilli), delta: nil, higherIsBetter: false)
             }
         }
     }
 
-    private func vital(_ t: String, _ v: String?, delta: Double?, higherIsBetter: Bool) -> some View {
+    private func vital(_ m: HealthMetric, _ t: String, _ v: String?, delta: Double?, higherIsBetter: Bool) -> some View {
+        NavigationLink { MetricDetailView(metric: m) } label: {
+            vitalTile(m, t, v, delta: delta, higherIsBetter: higherIsBetter)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func vitalTile(_ m: HealthMetric, _ t: String, _ v: String?, delta: Double?, higherIsBetter: Bool) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(t).font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Label(t, systemImage: m.icon).font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+            }
             Text(v ?? "–").font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
             if let d = delta, abs(d) >= 1 {
                 let good = (d > 0) == higherIsBetter
@@ -194,7 +218,10 @@ struct BodyView: View {
                     .foregroundStyle(good ? Color.green : .orange)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+        .padding(12)
+        .background(m.color.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .contentShape(Rectangle())
     }
 
     // MARK: Activity

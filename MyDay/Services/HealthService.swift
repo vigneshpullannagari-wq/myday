@@ -64,6 +64,24 @@ final class HealthService {
         #endif
     }
 
+    /// Daily totals for the last `days` days (steps or active kcal).
+    func series(days: Int, energy: Bool = false) async -> [(date: Date, value: Double)] {
+        #if HEALTHKIT
+        guard isAuthorized else { return [] }
+        var out: [(date: Date, value: Double)] = []
+        for i in (0..<days).reversed() {
+            let d = Date().startOfDay.adding(days: -i)
+            let v = energy
+                ? await sum(.activeEnergyBurned, unit: .kilocalorie(), from: d, to: d.adding(days: 1))
+                : await sum(.stepCount, unit: .count(), from: d, to: d.adding(days: 1))
+            out.append((date: d, value: v ?? 0))
+        }
+        return out
+        #else
+        return []
+        #endif
+    }
+
     #if HEALTHKIT
     private func sum(_ id: HKQuantityTypeIdentifier, unit: HKUnit, from: Date, to: Date) async -> Double? {
         let type = HKQuantityType(id)

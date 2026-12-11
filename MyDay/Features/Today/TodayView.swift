@@ -99,6 +99,7 @@ struct TodayView: View {
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
             Text("\(greeting), \(Prefs.userName)").font(.largeTitle.bold())
             if let t = weather.temperature {
+                NavigationLink { WeatherDetailView() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.title3)
                     Text("\(Int(t.rounded()))°").font(.system(.title3, design: .rounded).weight(.semibold))
@@ -109,8 +110,11 @@ struct TodayView: View {
                     if let r = weather.rainChance, r >= 30 {
                         Label("\(Int(r))%", systemImage: "umbrella.fill").foregroundStyle(Tint.water).labelStyle(.titleAndIcon)
                     }
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                 }
                 .font(.subheadline)
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.top, 4)
@@ -140,6 +144,33 @@ struct TodayView: View {
                 }
             }
             ForEach(briefLines) { l in
+                briefRow(l)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func briefDestination(_ title: String) -> some View {
+        switch title {
+        case "Sleep": MetricDetailView(metric: .sleep)
+        case "Body": MetricDetailView(metric: .recovery)
+        case "Schedule": DayPlannerView()
+        case "Food": NutritionHistoryView()
+        case "Weather": WeatherDetailView()
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder
+    private func briefRow(_ l: BriefLine) -> some View {
+        if l.title == "School" || l.title == "Money" {
+            Button { router.tab = l.title == "School" ? .school : .money } label: { briefRowLabel(l) }.buttonStyle(.plain)
+        } else {
+            NavigationLink { briefDestination(l.title) } label: { briefRowLabel(l) }.buttonStyle(.plain)
+        }
+    }
+
+    private func briefRowLabel(_ l: BriefLine) -> some View {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: l.icon)
                         .font(.system(size: 13, weight: .semibold))
@@ -151,12 +182,13 @@ struct TodayView: View {
                         ForEach(Array(l.lines.enumerated()), id: \.offset) { pair in
                             Text(pair.element).font(.subheadline).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
                         }
                     }
                     Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).padding(.top, 8)
                 }
-            }
-        }
+                .contentShape(Rectangle())
     }
 
     private var headline: String {
@@ -307,21 +339,21 @@ struct TodayView: View {
         let water = habits.first { $0.autoKey == "water" }?.value(on: now) ?? 0
         let focusMin = studyLogs.filter { $0.start.isSameDay(as: now) }.reduce(0) { $0 + $1.minutes }
         return LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            Button { router.tab = .health; router.healthSegment = .body } label: {
+            NavigationLink { MetricDetailView(metric: .recovery) } label: {
                 RingTile(title: "Recovery", value: recovery.map { "\(Int($0))%" } ?? "–",
                          detail: whoop.lastSleep.map { "\(Fmt.duration(ms: $0.asleepMilli)) sleep" } ?? (whoop.isConnected ? "Waiting" : "Connect WHOOP"),
                          progress: (recovery ?? 0) / 100, tint: Theme.recoveryColor(recovery), icon: "heart.fill")
             }
-            Button { router.tab = .health; router.healthSegment = .nutrition } label: {
+            NavigationLink { NutritionHistoryView() } label: {
                 RingTile(title: "Calories", value: "\(Int(n.calories))", detail: "\(Int(n.protein)) g protein",
                          progress: n.calories / max(kcalTarget, 1), tint: Tint.food, icon: "flame.fill")
             }
-            Button { router.tab = .health; router.healthSegment = .nutrition } label: {
+            NavigationLink { WaterHistoryView() } label: {
                 RingTile(title: "Water", value: String(format: "%.1f L", water / 1000), detail: "of \(String(format: "%.1f", waterTarget / 1000)) L",
                          progress: water / max(waterTarget, 1), tint: Tint.water, icon: "drop.fill")
             }
-            Button { router.showStudyTimer = true } label: {
-                RingTile(title: "Focus", value: Fmt.duration(seconds: Double(focusMin * 60)), detail: timer.phase == .idle ? "Tap to start" : "Running",
+            NavigationLink { FocusHistoryView() } label: {
+                RingTile(title: "Focus", value: Fmt.duration(seconds: Double(focusMin * 60)), detail: timer.phase == .idle ? "today" : "Running",
                          progress: Double(focusMin) / 120, tint: Tint.focus, icon: "brain.head.profile")
             }
         }
@@ -421,7 +453,7 @@ struct TodayView: View {
 
     private var habitsTile: some View {
         let bed = WhoopInsights.idealBedtime
-        return Button { router.tab = .health; router.healthSegment = .body } label: {
+        return NavigationLink { MetricDetailView(metric: .sleep) } label: {
             TintCard(tint: Theme.sleep, padding: 16) {
                 Label("Bedtime", systemImage: "bed.double.fill").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sleep)
                 Text(Fmt.time.string(from: bed)).font(.system(.title2, design: .rounded).weight(.bold)).monospacedDigit()
