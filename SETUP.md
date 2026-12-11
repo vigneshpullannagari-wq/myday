@@ -58,3 +58,11 @@ Your keys are stored in the iPhone Keychain and never leave your phone except to
 ## Updating later
 
 When there's a new version, run **Actions → Build IPA**, or let it build automatically on every change. Then download the new IPA and install it over the old one in SideStore. Your data stays.
+
+## Updates through SideStore (recommended)
+
+SideStore → Sources → + → paste:
+
+    https://github.com/vigneshpullannagari-wq/myday/releases/download/latest-build/source.json
+
+Then install My Day from that source. Every new build shows up in SideStore with an Update button.
