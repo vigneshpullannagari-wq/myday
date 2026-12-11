@@ -153,8 +153,9 @@ enum MetricData {
             }
         }
         // One value per day (keep the latest).
+        let first = Date().startOfDay.adding(days: -(days - 1))
         var byDay: [Date: Double] = [:]
-        for p in pts { byDay[p.date] = p.value }
+        for p in pts where p.date >= first { byDay[p.date] = p.value }
         return byDay.map { MetricPoint(date: $0.key, value: $0.value) }.sorted { $0.date < $1.date }
     }
 }
@@ -181,9 +182,9 @@ struct DetailLinkCard<Content: View, Destination: View>: View {
     var body: some View {
         NavigationLink(destination: destination) {
             content()
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "chevron.right.circle.fill").font(.title3).symbolRenderingMode(.hierarchical).foregroundStyle(.secondary)
-                        .padding(12)
+                .overlay(alignment: .topTrailing) {
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.tertiary)
+                        .padding(.top, 6).padding(.trailing, 12)
                 }
         }
         .buttonStyle(.plain)
@@ -211,6 +212,7 @@ struct MetricDetailView: View {
 
     private var points: [MetricPoint] {
         if metric == .steps { return Array(stepPoints.suffix(range.rawValue)) }
+        // (series already trimmed to the range)
         return MetricData.series(metric, days: range.rawValue, screenLogs: screenLogs)
     }
 
@@ -290,9 +292,6 @@ struct MetricDetailView: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if metric == .recovery, let v = latest?.value {
-                    ScoreRing(value: v, color: Theme.recoveryColor(v), label: "", lineWidth: 9).frame(width: 74, height: 74)
-                }
             }
         }
     }
@@ -330,7 +329,7 @@ struct MetricDetailView: View {
                                 .cornerRadius(range == .week ? 6 : 3)
                                 .opacity(sel == nil || sel!.date == p.date ? 1 : 0.35)
                         } else {
-                            AreaMark(x: .value("Day", p.date, unit: .day), y: .value(metric.title, p.value))
+                            AreaMark(x: .value("Day", p.date, unit: .day), yStart: .value("Base", yDomain(pts).lowerBound), yEnd: .value(metric.title, p.value))
                                 .foregroundStyle(LinearGradient(colors: [metric.color.opacity(0.25), metric.color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                                 .interpolationMethod(.catmullRom)
                             LineMark(x: .value("Day", p.date, unit: .day), y: .value(metric.title, p.value))
