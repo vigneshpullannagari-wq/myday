@@ -62,7 +62,7 @@ jobs:
             planner/Planner.ipa
             planner/planner-source.json
   ipad-test:
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +77,7 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u | head -60
           test -d sim/Build/Products/Debug-iphonesimulator/Planner.app
       - name: Run it
-        timeout-minutes: 42
+        timeout-minutes: 30
         working-directory: planner
         run: test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out-log.txt; mkdir -p out; mv out-log.txt out/result.txt
       - name: Keep the pictures and results
@@ -85,6 +85,7 @@ jobs:
         working-directory: planner
         run: |
           mkdir -p out; grep -E "error:" sim.log | sort -u | head -60 > out/errors.txt || true
-          for f in out/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null; done
+          xcrun simctl shutdown all || true; pkill -f hub.mjs || true
+          for f in out/*.png; do [ -f "$f" ] && perl -e 'alarm 30; exec @ARGV' sips -Z 1400 "$f" >/dev/null || true; done
           cd out; git init -q; git checkout -q -b planner-test; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPad test ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" planner-test

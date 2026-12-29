@@ -14,12 +14,12 @@ import json,sys
 d=json.load(sys.stdin)['devices']; l=[(rt,x) for rt,v in d.items() if 'iOS' in rt for x in v if x['name'].startswith('iPad')]
 p=[x for x in l if '11-inch' in x[1]['name']] or l
 print(p[-1][1]['udid'])"); echo "iPad $UDID"
-t 400 xcrun simctl bootstatus "$UDID" -b >/dev/null; t 300 xcrun simctl install "$UDID" "$APP"
-xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
+echo boot $(date +%T); t 400 xcrun simctl bootstatus "$UDID" -b >/dev/null; t 300 xcrun simctl install "$UDID" "$APP"
+echo installed $(date +%T); xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
 b() { base64 | tr -d '\n'; }
 LINK=$(printf %s "$HUB" | b)
-go() { t 40 xcrun simctl terminate "$UDID" com.vignesh.planner >/dev/null 2>&1; sleep 1; for n in 1 2; do t 90 xcrun simctl launch --stdout="$OUT/app-$1.log" "$UDID" com.vignesh.planner "${@:2}" && break; done; for i in $(seq 60); do grep -q "PLANNER ready" "$OUT/app-$1.log" 2>/dev/null && break; sleep 2; done; }
-shot() { t 90 xcrun simctl io "$UDID" screenshot "$OUT/$1.png" >/dev/null 2>&1; }
+go() { t 40 xcrun simctl terminate "$UDID" com.vignesh.planner >/dev/null 2>&1; sleep 1; for n in 1 2; do t 90 xcrun simctl launch --stdout="$OUT/app-$1.log" "$UDID" com.vignesh.planner "${@:2}" && break; done; for i in $(seq 60); do grep -q "PLANNER ready" "$OUT/app-$1.log" 2>/dev/null && break; sleep 2; done; echo "ready $1 after $((i*2))s"; }
+shot() { echo "shot $1 $(date +%T)"; t 90 xcrun simctl io "$UDID" screenshot "$OUT/$1.png" >/dev/null 2>&1; }
 J1=$(b <<'JS'
 setTimeout(() => { const ok = !!one('task', 'web1'); DB.put('task', { id: 'pad1', t: 'Sent from the iPad', d: today(), h: '', saw: ok }); NAT.post('log', 'saw web item ' + ok + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', font ' + document.fonts.check('16px Geist')); }, 15000)
 JS
