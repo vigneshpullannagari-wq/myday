@@ -15,7 +15,7 @@ d=json.load(sys.stdin)['devices']; l=[(rt,x) for rt,v in d.items() if 'iOS' in r
 p=[x for x in l if '11-inch' in x[1]['name']] or l
 print(p[-1][1]['udid'])"); echo "iPad $UDID"
 echo boot $(date +%T); t 400 xcrun simctl bootstatus "$UDID" -b >/dev/null; t 300 xcrun simctl install "$UDID" "$APP"
-echo installed $(date +%T); xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
+echo installed $(date +%T); sleep 45; xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
 b() { base64 | tr -d '\n'; }
 LINK=$(printf %s "$HUB" | b)
 start() { t 40 xcrun simctl terminate "$UDID" com.vignesh.planner >/dev/null 2>&1; sleep 1; t 120 xcrun simctl launch --stdout="$OUT/app-$1.log" "$UDID" com.vignesh.planner "${@:2}"; echo "launched $1 $(date +%T)"; }
@@ -37,8 +37,13 @@ J2=$(b <<'JS'
 setTimeout(() => NAT.post('log', 'after restart: later web item ' + !!one('task', 'web3') + ', own item ' + !!one('task', 'pad1') + ', linked ' + SY.on() + ' ' + SY.code), 5000)
 JS
 )
-start main -testland YES -testlink "$LINK" -testjs "$J1"
-until_log main "PLANNER ready" 300 && echo "page ready $(date +%T)"
+for try in 1 2 3; do
+  start main -testland YES -testlink "$LINK" -testjs "$J1"
+  until_log main "PLANNER ready" 120 && echo "page ready $(date +%T)" && break
+  shot "0-stalled-$try"; echo "running: $(t 30 xcrun simctl spawn "$UDID" launchctl list | grep -c vignesh.planner)"
+  PID=$(pgrep -f 'Planner.app/Planner' | head -1); [ -n "$PID" ] && t 30 sample "$PID" 3 2>/dev/null | grep -A45 "Call graph" | cut -c1-170 | head -46
+  ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -5; for f in $(ls -t ~/Library/Logs/DiagnosticReports/Planner* 2>/dev/null | head -1); do grep -m12 -E '"(type|signal|reason|namespace|indicator)"|symbol' "$f" | cut -c1-300; done
+done
 until_log main "saw web item" 200
 echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'])")"
 api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null
