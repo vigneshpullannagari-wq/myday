@@ -28,8 +28,8 @@ J1=$(b <<'JS'
   for (let i = 0; i < 60 && !one('task', 'web1'); i++) await rest(1);
   DB.put('task', { id: 'pad1', t: 'Sent from the iPad', d: today(), h: '', saw: !!one('task', 'web1') });
   await rest(6); say('saw web item ' + !!one('task', 'web1') + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', waiting ' + Object.keys(SY.st().out).length + ', font ' + document.fonts.check('16px Geist'));
-  V.set = 'ipad'; for (const p of ['today', 'school', 'body', 'money', 'settings']) { go(p); await rest(7); say('SHOT ' + p); await rest(16); }
-  for (let i = 0; i < 60 && !one('task', 'web3'); i++) await rest(1); say('later web item ' + !!one('task', 'web3')); say('DONE');
+  V.set = 'ipad'; for (const p of ['today', 'school', 'body', 'money', 'settings']) { go(p); await rest(7); say('SHOT ' + p); await rest(26); }
+  for (let i = 0; i < 60 && !one('task', 'web3'); i++) await rest(1); say('later web item ' + !!one('task', 'web3')); say('whoop days ' + wDays() + ', waiting ' + Object.keys(SY.st().out).length + ', today ' + (who().rec ?? 'none')); say('DONE');
 })()
 JS
 )
@@ -45,9 +45,9 @@ for try in 1 2 3; do
   ls -t ~/Library/Logs/DiagnosticReports/ 2>/dev/null | head -5; for f in $(ls -t ~/Library/Logs/DiagnosticReports/Planner* 2>/dev/null | head -1); do grep -m12 -E '"(type|signal|reason|namespace|indicator)"|symbol' "$f" | cut -c1-300; done
 done
 until_log main "saw web item" 200
-echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'])")"
 api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null
 for p in today school body money settings; do until_log main "SHOT $p" 90 && shot "3-$p"; done
-until_log main "DONE" 90
+until_log main "DONE" 90; sleep 5
+echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'])")"
 start ink -testink YES -testjs "$J2"; until_log ink "after restart" 200; sleep 8; shot 4-ink
 grep -h PLANNER "$OUT"/app-*.log | sort | uniq -c
