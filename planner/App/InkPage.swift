@@ -193,10 +193,16 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
 
     /// Test builds: a drawing must survive web to iPad and back.
     static func selfTest() {
-        let web = [WebStroke(c: "#ffb067", w: 4, p: stride(from: 0.0, to: 300, by: 10).flatMap { [200 + $0, 300 + 60 * sin($0 / 30), 45] }), WebStroke(c: "#ffd166", w: 24, p: [200, 500, 38, 350, 500, 38, 500, 500, 38], a: 0.42, i: PKInkingTool.InkType.marker.rawValue)]
-        let back = InkConvert.toWeb(InkConvert.toPencil(web)), again = InkConvert.toWeb(InkConvert.toPencil(back))
-        let far = zip(back, again).map { a, b in abs((a.p.last ?? 0) - (b.p.last ?? 0)) + abs(a.p[a.p.count - 3] - b.p[b.p.count - 3]) }.max() ?? 99
-        print("PLANNER inktest strokes \(back.count) colours \(back.map(\.c)) kinds \(back.map { $0.i ?? "pen" }) widths \(back.map(\.w)) end \(back.first?.p.suffix(3) ?? []) drift \(far) alpha \(back.map { $0.a ?? 1 })")
+        var wave: [Double] = []
+        for k in 0..<30 { let x = Double(k) * 10; wave.append(200 + x); wave.append(300 + 60 * sin(x / 30)); wave.append(45) }
+        let pen = WebStroke(c: "#ffb067", w: 4, p: wave, a: nil, i: nil)
+        let mark = WebStroke(c: "#ffd166", w: 24, p: [200, 500, 38, 350, 500, 38, 500, 500, 38], a: 0.42, i: PKInkingTool.InkType.marker.rawValue)
+        let back: [WebStroke] = InkConvert.toWeb(InkConvert.toPencil([pen, mark]))
+        let again: [WebStroke] = InkConvert.toWeb(InkConvert.toPencil(back))
+        var drift = back.count == again.count ? 0.0 : 999.0
+        for (x, y) in zip(back, again) { let i = x.p.count - 3, j = y.p.count - 3; drift = max(drift, abs(x.p[i] - y.p[j]) + abs(x.p[i + 1] - y.p[j + 1])) }
+        for s in back { print("PLANNER inktest", s.c, "width", s.w, "kind", s.i ?? "pen", "alpha", s.a ?? 1, "points", s.p.count / 3, "ends", Array(s.p.suffix(3))) }
+        print("PLANNER inktest strokes", back.count, "drift", drift)
         if let j = try? JSONEncoder().encode(back) { Hub.shared.run("DB.put('note',{id:'inktest',t:'Projectile motion',b:'',d:today(),sub:'Physics HL',bg:'grid',ink:\(String(decoding: j, as: UTF8.self))});setTimeout(()=>NAT.ink('inktest'),1500)") }
     }
 }
