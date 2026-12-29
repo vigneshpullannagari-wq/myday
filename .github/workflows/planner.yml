@@ -1,0 +1,90 @@
+# Builds the unsigned iPad planner (Planner.ipa). SideStore signs it with your own Apple ID when you install it.
+name: Planner for iPad
+on:
+  workflow_dispatch:
+  push:
+    branches: [planner]
+    paths: ["planner/**", ".github/workflows/planner.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: planner
+  cancel-in-progress: true
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - run: brew install xcodegen
+      - name: Build
+        working-directory: planner
+        run: |
+          set -o pipefail
+          xcodebuild -version; xcodegen generate
+          xcodebuild -project Planner.xcodeproj -scheme Planner -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" MARKETING_VERSION="1.0.${{ github.run_number }}" CURRENT_PROJECT_VERSION="${{ github.run_number }}" build > build.log 2>&1 || true
+          grep -E "error:|warning: .*(Swift|deprecat)|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -60
+          test -d build/Build/Products/Release-iphoneos/Planner.app
+      - name: Package
+        working-directory: planner
+        run: |
+          mkdir Payload; cp -R build/Build/Products/Release-iphoneos/Planner.app Payload/
+          # Sign without an identity so the widget permission travels with the app. SideStore signs it again.
+          codesign --force --sign - --entitlements Widgets/Widgets.entitlements Payload/Planner.app/PlugIns/PlannerWidgets.appex
+          codesign --force --sign - --entitlements App/Planner.entitlements Payload/Planner.app
+          zip -qry Planner.ipa Payload; ls -la Planner.ipa
+          python3 - <<'PY'
+          import json, os, datetime
+          run, repo = os.environ["GITHUB_RUN_NUMBER"], os.environ["GITHUB_REPOSITORY"]
+          icon = f"https://raw.githubusercontent.com/{repo}/planner/planner/App/Assets.xcassets/AppIcon.appiconset/icon.png"
+          json.dump({"name": "Planner", "identifier": "com.vignesh.planner.source", "iconURL": icon, "tintColor": "FFB067", "news": [], "apps": [{
+              "name": "Planner", "bundleIdentifier": "com.vignesh.planner", "developerName": "Vignesh", "subtitle": "Your 2027 planner for iPad.",
+              "localizedDescription": "Your 2027 planner with Apple Pencil pages, widgets and alerts. It stays in step with the web planner.", "iconURL": icon, "tintColor": "FFB067", "category": "lifestyle",
+              "versions": [{"version": f"1.0.{run}", "buildVersion": run, "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "localizedDescription": f"Build {run}", "downloadURL": f"https://github.com/{repo}/releases/download/planner-ipad/Planner.ipa", "size": os.path.getsize("Planner.ipa"), "minOSVersion": "18.0"}],
+              "appPermissions": {"entitlements": [], "privacy": {}}}]}, open("planner-source.json", "w"), indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: build-log, path: planner/build.log, if-no-files-found: ignore }
+      - name: Put the IPA in the planner-ipad release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: planner-ipad
+          target_commitish: planner
+          name: Planner for iPad
+          body: "Unsigned iPad app built from ${{ github.sha }}. Install Planner.ipa with SideStore."
+          prerelease: true
+          make_latest: false
+          files: |
+            planner/Planner.ipa
+            planner/planner-source.json
+  ipad-test:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - run: brew install xcodegen
+      - name: Build for a simulated iPad
+        working-directory: planner
+        run: |
+          xcodegen generate
+          xcodebuild -project Planner.xcodeproj -scheme Planner -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || true
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u | head -60
+          test -d sim/Build/Products/Debug-iphonesimulator/Planner.app
+      - name: Run it
+        timeout-minutes: 30
+        working-directory: planner
+        run: test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out-log.txt; mkdir -p out; mv out-log.txt out/result.txt
+      - name: Keep the pictures and results
+        if: always()
+        working-directory: planner
+        run: |
+          mkdir -p out; grep -E "error:" sim.log | sort -u | head -60 > out/errors.txt || true
+          for f in out/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null; done
+          cd out; git init -q; git checkout -q -b planner-test; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPad test ${{ github.sha }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" planner-test

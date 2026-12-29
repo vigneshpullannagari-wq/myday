@@ -1,0 +1,34 @@
+// Rain, thunder and a slow ambient piece, all made in the browser, so nothing has to download.
+const Sound = (() => {
+  let ac, out, rainG, musG, thG, rev, timer, bar = 0, on = false; const v = { rain: .7, music: .5, thunder: .6 };
+  const noise = (sec, brown) => { const n = ac.sampleRate * sec, b = ac.createBuffer(2, n, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let l = 0, p = [0, 0, 0]; for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.4; } else { p[0] = .997 * p[0] + w * .099; p[1] = .963 * p[1] + w * .297; p[2] = .57 * p[2] + w * 1.053; d[i] = (p[0] + p[1] + p[2] + w * .185) * .17; } } const f = Math.floor(ac.sampleRate * .5); for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); } } return b; };
+  const loop = (buf, dest, len) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = len - .5; s.connect(dest); s.start(); return s; };
+  const filt = (type, f, q = .7) => { const x = ac.createBiquadFilter(); x.type = type; x.frequency.value = f; x.Q.value = q; return x; }, gain = g => { const x = ac.createGain(); x.gain.value = g; return x; };
+  const chain = (...n) => { n.reduce((a, b) => (a.connect(b), b)); return n[0]; };
+  const build = ctx => {
+    ac = ctx; const lim = ac.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; out = gain(0); out.connect(lim); lim.connect(ac.destination);
+    rainG = gain(v.rain); musG = gain(v.music); thG = gain(v.thunder); [rainG, musG, thG].forEach(x => x.connect(out));
+    const w = noise(9), b = noise(7, true); const hiss = filt('highpass', 900), body = filt('bandpass', 620, .45), low = filt('lowpass', 210); loop(w, hiss, 9); loop(w, body, 9).playbackRate.value = .83; loop(b, low, 7);
+    const sw = gain(.30), lfo = ac.createOscillator(), lg = gain(.055); lfo.frequency.value = .07; lfo.connect(lg); lg.connect(sw.gain); lfo.start(); chain(hiss, filt('lowpass', 7600), sw, rainG); chain(body, gain(.62), rainG); chain(low, gain(.85), rainG);
+    const ir = ac.createBuffer(2, ac.sampleRate * 4.2, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < d.length; i++) { const t = i / d.length; l += ((Math.random() * 2 - 1) - l) * (.55 - .42 * t); d[i] = l * (1 - t) ** 3.2; } } rev = ac.createConvolver(); rev.buffer = ir; chain(rev, gain(.9), musG);
+  };
+  // small taps on the glass
+  const tap = t => { const o = ac.createOscillator(), g = gain(0), p = ac.createStereoPanner(), f = 900 + Math.random() * 2600; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * .55, t + .035); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.012 + Math.random() * .035, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .045 + Math.random() * .03); p.pan.value = Math.random() * 1.8 - .9; chain(o, g, p, rainG); o.start(t); o.stop(t + .1); };
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  const pad = (m, t, len, lv) => { const g = gain(0), f = filt('lowpass', 500, .4); f.frequency.setValueAtTime(380, t); f.frequency.linearRampToValueAtTime(980, t + len * .5); f.frequency.linearRampToValueAtTime(420, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + len * .35); g.gain.setValueAtTime(lv, t + len * .6); g.gain.linearRampToValueAtTime(0, t + len * 1.15); for (const d of [-6, 5]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = d; o.connect(f); o.start(t); o.stop(t + len * 1.2); } f.connect(g); g.connect(musG); const s = gain(.55); g.connect(s); s.connect(rev); };
+  const key = (m, t, vel) => { const g = gain(0), f = filt('lowpass', 900 + vel * 2600); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vel * .17, t + .008); g.gain.exponentialRampToValueAtTime(vel * .05, t + .5); g.gain.exponentialRampToValueAtTime(.0002, t + 3.4); [[1, 1], [2, .34], [3, .13], [4.01, .05]].forEach(([k, a]) => { const o = ac.createOscillator(), x = gain(a); o.frequency.value = hz(m) * k; o.connect(x); x.connect(f); o.start(t); o.stop(t + 3.5); }); f.connect(g); g.connect(musG); const s = gain(.8); g.connect(s); s.connect(rev); };
+  // four slow chords, with a sparse melody that never repeats exactly
+  const CH = [[38, [57, 60, 64, 65]], [34, [57, 60, 62, 65]], [41, [55, 57, 60, 64]], [36, [55, 59, 62, 64]], [38, [57, 60, 64, 67]], [43, [58, 62, 65, 69]], [34, [57, 60, 62, 65]], [33, [55, 59, 62, 64]]], SC = [69, 72, 74, 76, 77, 79, 81, 84], LEN = 7.2; let mel = 3, at = 0;
+  const music = t => { const [b, c] = CH[bar % CH.length]; pad(b, t, LEN, .10); pad(b + 12, t, LEN, .034); c.forEach((m, i) => { pad(m, t + i * .04, LEN, .022); key(m, t + .02 + i * (.09 + Math.random() * .03), .34 + Math.random() * .14); }); for (let s = 2; s < 8; s++) if (Math.random() < (s % 2 ? .28 : .52)) { mel = Math.max(0, Math.min(7, mel + [-2, -1, -1, 1, 1, 2][Math.floor(Math.random() * 6)])); key(SC[mel], t + s * LEN / 8 + Math.random() * .04, .22 + Math.random() * .26); } bar++; };
+  const step = () => { if (!on) return; const t = ac.currentTime; if (v.rain > .02) for (let i = 0; i < 5; i++) if (Math.random() < .7) tap(t + .05 + Math.random() * .3); if (at < t + .6) { if (at < t) at = t + .15; if (v.music > .01) music(at); at += LEN; } };
+  const api = {
+    v, get on() { return on; },
+    async start() { if (!ac) build(new (window.AudioContext || window.webkitAudioContext)()); await ac.resume(); on = true; clearInterval(timer); timer = setInterval(step, 300); step(); out.gain.cancelScheduledValues(ac.currentTime); out.gain.setTargetAtTime(.9, ac.currentTime, .9); },
+    stop() { if (!ac) return; on = false; clearInterval(timer); out.gain.cancelScheduledValues(ac.currentTime); out.gain.setTargetAtTime(0, ac.currentTime, .4); setTimeout(() => !on && ac.suspend(), 2200); },
+    vol(k, x) { v[k] = x; const n = { rain: rainG, music: musG, thunder: thG }[k]; n && n.gain.setTargetAtTime(x, ac.currentTime, .15); },
+    thunder(ms = 0) { if (!on || v.thunder < .02) return; const t = ac.currentTime + ms / 1000, d = 5 + Math.random() * 3, buf = noise(9, true); [[150, 1.5, d], [430, .55, 1.6]].forEach(([hzz, lv, len], j) => { const s = ac.createBufferSource(), g = gain(0); s.buffer = buf; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv, t + (j ? .03 : .16)); for (let i = 1; i < 7; i++) g.gain.linearRampToValueAtTime(lv * (1 - i * .14) * (.45 + Math.random() * .6), t + len * i / 8); g.gain.linearRampToValueAtTime(0, t + len); chain(s, filt('lowpass', hzz), g, thG); s.start(t); s.stop(t + len + .1); }); },
+    _test(ctx) { build(ctx); on = true; out.gain.value = .9; for (let i = 0; i < 40; i++) tap(Math.random() * 14); music(.1); music(.1 + LEN); api.thunder(3000); }
+  };
+  return api;
+})();
+window.Sound = Sound;

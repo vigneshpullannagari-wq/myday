@@ -1,0 +1,144 @@
+import SwiftUI
+import WebKit
+import WidgetKit
+import Security
+import UserNotifications
+
+/// Joins the planner page and the iPad: storage, the private link, alerts, widgets and drawing pages.
+@MainActor
+final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
+    static let shared = Hub()
+    @Published var asking: String?
+    weak var web: WKWebView?
+    private var ready = false
+    private var waiting: [String] = []
+    private let disk = DispatchQueue(label: "planner.disk", qos: .utility)
+    private var alertsNow = ""
+
+    static let folder: URL = {
+        let u = URL.applicationSupportDirectory.appendingPathComponent("Planner", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }()
+    private func read(_ n: String) -> String {
+        guard let d = try? Data(contentsOf: Self.folder.appendingPathComponent(n)), (try? JSONSerialization.jsonObject(with: d)) != nil else { return "null" }
+        return String(decoding: d, as: UTF8.self)
+    }
+    private func write(_ n: String, _ s: String) {
+        let u = Self.folder.appendingPathComponent(n)
+        disk.async { try? Data(s.utf8).write(to: u, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    }
+    static func js(_ s: String) -> String {
+        guard let d = try? JSONSerialization.data(withJSONObject: [s]), let a = String(data: d, encoding: .utf8) else { return "\"\"" }
+        return String(a.dropFirst().dropLast())
+    }
+
+    /// Runs before the page: hands it everything saved on this iPad.
+    func startScript() -> WKUserScript {
+        disk.sync {}
+        ready = false
+        let s = """
+        window.NAT={data:\(read("planner.json")),sync:\(read("sync.json")),link:\(Self.js(Keychain.get("link") ?? "")),bio:\(Self.js(Lock.shared.name)),lock:\(Lock.shared.on),
+        post(t,v){window.webkit.messageHandlers.nat.postMessage([t,String(v)])}};
+        try{Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>NAT.post('copy',t)}})}catch{}
+        """
+        return WKUserScript(source: s, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == Files.scheme, let a = m.body as? [String], a.count == 2 else { return }
+        let v = a[1]
+        switch a[0] {
+        case "save": write("planner.json", v)
+        case "sync": write("sync.json", v)
+        case "link": Keychain.set(v.isEmpty ? nil : v, "link")
+        case "copy": UIPasteboard.general.string = v
+        case "lock": Lock.shared.on = !v.isEmpty
+        case "ask": Alerts.ask()
+        case "brief": brief(v)
+        case "ink": InkPage.present(v)
+        case "ready": ready = true; waiting.forEach(run); waiting = []; Tests.go()
+        case "log": print("PLANNER " + v)
+        default: break
+        }
+    }
+    func run(_ s: String) {
+        guard ready, let web else { waiting.append(s); return }
+        web.evaluateJavaScript(s) { _, e in if let e { print("PLANNER js error", e) } }
+    }
+
+    private func brief(_ v: String) {
+        struct In: Codable { var alerts: [Alerts.Item]; var widget: Brief }
+        guard let i = try? JSONDecoder().decode(In.self, from: Data(v.utf8)) else { print("PLANNER brief unreadable"); return }
+        i.widget.save(); WidgetCenter.shared.reloadAllTimelines()
+        let key = i.alerts.map { "\($0.id)\($0.at)\($0.t)\($0.b)" }.joined()
+        if key != alertsNow { alertsNow = key; Alerts.set(i.alerts) }
+    }
+
+    // MARK: Private link
+
+    static func valid(_ s: String) -> Bool {
+        if s.range(of: #"^https://[A-Za-z0-9.-]+/c/[a-f0-9]{48}$"#, options: .regularExpression) != nil { return true }
+        #if DEBUG
+        return s.range(of: #"^http://localhost:\d+/c/[a-f0-9]{48}$"#, options: .regularExpression) != nil
+        #else
+        return false
+        #endif
+    }
+    func open(_ url: URL) {
+        guard url.scheme == "planner27" else { return }
+        if url.host() == "link", let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "u" })?.value, Self.valid(u) { asking = u }
+        else if let p = url.host(), ["today", "week", "school", "body", "money", "journal"].contains(p) { run("go('\(p)')") }
+    }
+    func connect(_ u: String) { asking = nil; run("NAT.setLink(\(Self.js(u)))") }
+
+    /// Leaving the app: save and send the last changes.
+    func leaving() {
+        var id = UIBackgroundTaskIdentifier.invalid
+        let end = { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask { end() }
+        run("NAT.bye()")
+        Task { try? await Task.sleep(for: .seconds(12)); end() }
+    }
+}
+
+enum Keychain {
+    private static func q(_ k: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "planner", kSecAttrAccount as String: k] }
+    static func get(_ k: String) -> String? {
+        var o: AnyObject?; var a = q(k); a[kSecReturnData as String] = true
+        return SecItemCopyMatching(a as CFDictionary, &o) == errSecSuccess ? (o as? Data).map { String(decoding: $0, as: UTF8.self) } : nil
+    }
+    static func set(_ v: String?, _ k: String) {
+        SecItemDelete(q(k) as CFDictionary); guard let v else { return }
+        var a = q(k); a[kSecValueData as String] = Data(v.utf8); a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        let r = SecItemAdd(a as CFDictionary, nil); if r != errSecSuccess { print("PLANNER keychain", r) }
+    }
+}
+
+enum Alerts {
+    struct Item: Codable { var id: String; var t: String; var b: String; var at: Double }
+    static func ask() { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in if !ok { DispatchQueue.main.async { Hub.shared.run("setCfg({aon:0});toast('Alerts are off for Planner in the iPad\\'s Settings')") } } } }
+    static func set(_ l: [Item]) {
+        let c = UNUserNotificationCenter.current(); c.removeAllPendingNotificationRequests()
+        for i in l.prefix(60) {
+            let wait = i.at / 1000 - Date().timeIntervalSince1970; guard wait > 1 else { continue }
+            let n = UNMutableNotificationContent(); n.title = i.t; n.body = i.b; n.sound = .default
+            c.add(UNNotificationRequest(identifier: i.id, content: n, trigger: UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)))
+        }
+    }
+}
+
+/// Only does something when a test build asks for it.
+@MainActor
+enum Tests {
+    static func go() {
+        #if DEBUG
+        let d = UserDefaults.standard
+        let un = { (k: String) in d.string(forKey: k).flatMap { Data(base64Encoded: $0) }.map { String(decoding: $0, as: UTF8.self) } }
+        if d.bool(forKey: "testland") { (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) }
+        if let l = un("testlink"), Hub.valid(l) { Hub.shared.connect(l) }
+        if let j = un("testjs") { Hub.shared.run(j) }
+        if d.bool(forKey: "testink") { InkPage.selfTest() }
+        #endif
+    }
+}

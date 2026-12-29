@@ -5,3 +5,13 @@ Payload/
 *.ipa
 .DS_Store
 xcuserdata/
+
+planner/build/
+planner/sim/
+planner/out/
+planner/Payload/
+planner/*.xcodeproj
+planner/*.ipa
+planner/test/node_modules/
+planner/test/package*.json
+planner/App/www/link.js.bak

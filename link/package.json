@@ -1,0 +1,9 @@
+{
+  "name": "planner-link",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "devDependencies": { "wrangler": "^4.0.0" },
+  "cloudflare": { "bindings": { "DB": { "description": "Keeps your planner items so the web and iPad stay in step." } } }
+}
