@@ -8,7 +8,7 @@ for i in $(seq 40); do [ -s /tmp/hubkey ] && break; sleep 1; done
 HUB=http://localhost:8788/c/$(cat /tmp/hubkey); cat "$OUT/hub.log"
 api() { curl -s -X POST "$HUB/api" -d "$1"; }
 NOW=$(($(date +%s)*1000)); TODAY=$(date +%F)
-api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"set\",{\"id\":\"main\",\"name\":\"Vignesh\",\"off\":1,\"theme\":\"bridge\",\"u\":$NOW}],[\"task\",{\"id\":\"web1\",\"t\":\"Sent from the web\",\"d\":\"$TODAY\",\"h\":\"23:30\",\"u\":$NOW}],[\"task\",{\"id\":\"web2\",\"t\":\"Econ IA draft\",\"d\":\"$TODAY\",\"h\":\"\",\"sub\":\"Economics HL\",\"u\":$NOW}]]}}"; echo
+api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"set\",{\"id\":\"main\",\"name\":\"Vignesh\",\"off\":1,\"theme\":\"bridge\",\"rain\":0,\"u\":$NOW}],[\"task\",{\"id\":\"web1\",\"t\":\"Sent from the web\",\"d\":\"$TODAY\",\"h\":\"23:30\",\"u\":$NOW}],[\"task\",{\"id\":\"web2\",\"t\":\"Econ IA draft\",\"d\":\"$TODAY\",\"h\":\"\",\"sub\":\"Economics HL\",\"u\":$NOW}]]}}"; echo
 UDID=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
 d=json.load(sys.stdin)['devices']; l=[(rt,x) for rt,v in d.items() if 'iOS' in rt for x in v if x['name'].startswith('iPad')]
@@ -18,22 +18,31 @@ echo boot $(date +%T); t 400 xcrun simctl bootstatus "$UDID" -b >/dev/null; t 30
 echo installed $(date +%T); xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 >/dev/null 2>&1
 b() { base64 | tr -d '\n'; }
 LINK=$(printf %s "$HUB" | b)
-go() { t 40 xcrun simctl terminate "$UDID" com.vignesh.planner >/dev/null 2>&1; sleep 1; for n in 1 2; do t 90 xcrun simctl launch --stdout="$OUT/app-$1.log" "$UDID" com.vignesh.planner "${@:2}" && break; done; for i in $(seq 60); do grep -q "PLANNER ready" "$OUT/app-$1.log" 2>/dev/null && break; sleep 2; done; echo "ready $1 after $((i*2))s"; }
-shot() { echo "shot $1 $(date +%T)"; t 90 xcrun simctl io "$UDID" screenshot "$OUT/$1.png" >/dev/null 2>&1; }
+start() { t 40 xcrun simctl terminate "$UDID" com.vignesh.planner >/dev/null 2>&1; sleep 1; t 120 xcrun simctl launch --stdout="$OUT/app-$1.log" "$UDID" com.vignesh.planner "${@:2}"; echo "launched $1 $(date +%T)"; }
+shot() { t 60 xcrun simctl io "$UDID" screenshot "$OUT/$1.png" >/dev/null 2>&1; echo "shot $1 $(date +%T)"; }
+# waits for a line in the app's log, up to $3 seconds
+until_log() { for i in $(seq $(($3 / 2))); do grep -q "$2" "$OUT/app-$1.log" 2>/dev/null && return 0; sleep 2; done; echo "no '$2' in $1"; return 1; }
 J1=$(b <<'JS'
-setTimeout(() => { const ok = !!one('task', 'web1'); DB.put('task', { id: 'pad1', t: 'Sent from the iPad', d: today(), h: '', saw: ok }); NAT.post('log', 'saw web item ' + ok + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', font ' + document.fonts.check('16px Geist')); }, 15000)
+(async () => {
+  const rest = s => new Promise(r => setTimeout(r, s * 1000)), say = m => NAT.post('log', m);
+  for (let i = 0; i < 60 && !one('task', 'web1'); i++) await rest(1);
+  DB.put('task', { id: 'pad1', t: 'Sent from the iPad', d: today(), h: '', saw: !!one('task', 'web1') });
+  await rest(6); say('saw web item ' + !!one('task', 'web1') + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', waiting ' + Object.keys(SY.st().out).length + ', font ' + document.fonts.check('16px Geist'));
+  V.set = 'ipad'; for (const p of ['today', 'school', 'body', 'money', 'settings']) { go(p); await rest(7); say('SHOT ' + p); await rest(16); }
+  for (let i = 0; i < 60 && !one('task', 'web3'); i++) await rest(1); say('later web item ' + !!one('task', 'web3')); say('DONE');
+})()
 JS
 )
 J2=$(b <<'JS'
-setTimeout(() => NAT.post('log', 'after restart: later web item ' + !!one('task', 'web3') + ', own item ' + !!one('task', 'pad1') + ', linked ' + SY.on() + ' ' + SY.code), 9000)
+setTimeout(() => NAT.post('log', 'after restart: later web item ' + !!one('task', 'web3') + ', own item ' + !!one('task', 'pad1') + ', linked ' + SY.on() + ' ' + SY.code), 5000)
 JS
 )
-go first -testlink "$LINK" -testjs "$J1"; sleep 45; shot 1-today
+start main -testland YES -testlink "$LINK" -testjs "$J1"
+until_log main "PLANNER ready" 300 && echo "page ready $(date +%T)"
+until_log main "saw web item" 200
 echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'])")"
-api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null; sleep 25
-go second -testjs "$J2"; sleep 20
-for p in today school body money settings; do
-  JP=$(printf "V.set='ipad';go('%s')" $p | b); go "$p" -testland YES -testjs "$JP"; sleep 14; shot "3-$p"
-done
-go ink -testland YES -testink YES; sleep 22; shot 4-ink
-cat "$OUT"/app-*.log | grep PLANNER | sort | uniq -c
+api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null
+for p in today school body money settings; do until_log main "SHOT $p" 90 && shot "3-$p"; done
+until_log main "DONE" 90
+start ink -testink YES -testjs "$J2"; until_log ink "after restart" 200; sleep 8; shot 4-ink
+grep -h PLANNER "$OUT"/app-*.log | sort | uniq -c

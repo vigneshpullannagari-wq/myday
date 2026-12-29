@@ -62,7 +62,7 @@ jobs:
             planner/Planner.ipa
             planner/planner-source.json
   ipad-test:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +77,7 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u | head -60
           test -d sim/Build/Products/Debug-iphonesimulator/Planner.app
       - name: Run it
-        timeout-minutes: 30
+        timeout-minutes: 40
         working-directory: planner
         run: test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out-log.txt; mkdir -p out; mv out-log.txt out/result.txt
       - name: Keep the pictures and results
