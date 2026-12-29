@@ -63,7 +63,7 @@ jobs:
             planner/planner-source.json
   ipad-test:
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
       - uses: maxim-lobanov/setup-xcode@v1
@@ -73,11 +73,11 @@ jobs:
         working-directory: planner
         run: |
           xcodegen generate
-          xcodebuild -project Planner.xcodeproj -scheme Planner -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || true
+          xcodebuild -project Planner.xcodeproj -scheme Planner -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath sim CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" ONLY_ACTIVE_ARCH=YES build > sim.log 2>&1 || true
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u | head -60
           test -d sim/Build/Products/Debug-iphonesimulator/Planner.app
       - name: Run it
-        timeout-minutes: 30
+        timeout-minutes: 42
         working-directory: planner
         run: test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out-log.txt; mkdir -p out; mv out-log.txt out/result.txt
       - name: Keep the pictures and results

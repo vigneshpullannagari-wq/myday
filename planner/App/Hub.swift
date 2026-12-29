@@ -57,20 +57,20 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
         case "ask": Alerts.ask()
         case "brief": brief(v)
         case "ink": InkPage.present(v)
-        case "ready": ready = true; waiting.forEach(run); waiting = []; Tests.go()
+        case "ready": ready = true; print("PLANNER ready"); waiting.forEach(run); waiting = []; Tests.go()
         case "log": print("PLANNER " + v)
         default: break
         }
     }
     func run(_ s: String) {
         guard ready, let web else { waiting.append(s); return }
-        web.evaluateJavaScript(s) { _, e in if let e { print("PLANNER js error", e) } }
+        web.evaluateJavaScript(s + "\n;null") { _, e in if let e { print("PLANNER js error", e) } }
     }
 
     private func brief(_ v: String) {
         struct In: Codable { var alerts: [Alerts.Item]; var widget: Brief }
         guard let i = try? JSONDecoder().decode(In.self, from: Data(v.utf8)) else { print("PLANNER brief unreadable"); return }
-        i.widget.save(); WidgetCenter.shared.reloadAllTimelines()
+        i.widget.save(); print("PLANNER widget file", Brief.load()?.next.count ?? -1, "alerts", i.alerts.count); WidgetCenter.shared.reloadAllTimelines()
         let key = i.alerts.map { "\($0.id)\($0.at)\($0.t)\($0.b)" }.joined()
         if key != alertsNow { alertsNow = key; Alerts.set(i.alerts) }
     }
@@ -103,15 +103,19 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
 }
 
 enum Keychain {
+    /// Some ways of signing the app leave it without a keychain. Then the value stays in the app's own protected folder.
+    private static func spare(_ k: String) -> URL { URL.applicationSupportDirectory.appendingPathComponent("Planner/\(k).txt") }
     private static func q(_ k: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "planner", kSecAttrAccount as String: k] }
     static func get(_ k: String) -> String? {
         var o: AnyObject?; var a = q(k); a[kSecReturnData as String] = true
-        return SecItemCopyMatching(a as CFDictionary, &o) == errSecSuccess ? (o as? Data).map { String(decoding: $0, as: UTF8.self) } : nil
+        if SecItemCopyMatching(a as CFDictionary, &o) == errSecSuccess, let d = o as? Data { return String(decoding: d, as: UTF8.self) }
+        return try? String(contentsOf: spare(k), encoding: .utf8)
     }
     static func set(_ v: String?, _ k: String) {
-        SecItemDelete(q(k) as CFDictionary); guard let v else { return }
+        SecItemDelete(q(k) as CFDictionary); try? FileManager.default.removeItem(at: spare(k)); guard let v else { return }
         var a = q(k); a[kSecValueData as String] = Data(v.utf8); a[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let r = SecItemAdd(a as CFDictionary, nil); if r != errSecSuccess { print("PLANNER keychain", r) }
+        let r = SecItemAdd(a as CFDictionary, nil); print("PLANNER keychain", r)
+        if r != errSecSuccess { try? Data(v.utf8).write(to: spare(k), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
 }
 
