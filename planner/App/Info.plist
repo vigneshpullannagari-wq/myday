@@ -40,6 +40,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to put on a note page.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Planner uses Face ID to keep your planner private.</string>
 	<key>UIApplicationSceneManifest</key>

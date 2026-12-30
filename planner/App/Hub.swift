@@ -28,6 +28,41 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
         let u = Self.folder.appendingPathComponent(n)
         disk.async { try? Data(s.utf8).write(to: u, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     }
+    /// Note pages are one small file each, so writing on one page never rewrites the rest.
+    static func safe(_ id: String) -> Bool { !id.isEmpty && id.count < 90 && id.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_" || $0 == "-") } && !id.hasPrefix(".") }
+    private static func sub(_ n: String) -> URL { let u = folder.appendingPathComponent(n, isDirectory: true); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
+    private func pages() -> String {
+        let l = (try? FileManager.default.contentsOfDirectory(at: Self.sub("pages"), includingPropertiesForKeys: nil)) ?? []
+        return "{" + l.filter { $0.pathExtension == "json" }.compactMap { u in
+            guard let d = try? Data(contentsOf: u), (try? JSONSerialization.jsonObject(with: d)) != nil else { return nil }
+            return Self.js(u.deletingPathExtension().lastPathComponent) + ":" + String(decoding: d, as: UTF8.self)
+        }.joined(separator: ",") + "}"
+    }
+    private func keepPage(_ v: String) {
+        struct P: Decodable { var id: String }
+        guard let p = try? JSONDecoder().decode(P.self, from: Data(v.utf8)), Self.safe(p.id) else { return }
+        write("pages/\(p.id).json", v)
+    }
+    private func keepPicture(_ v: String) {
+        struct P: Decodable { var id: String; var j: String }
+        guard let p = try? JSONDecoder().decode(P.self, from: Data(v.utf8)), Self.safe(p.id), let c = p.j.firstIndex(of: ","), let d = Data(base64Encoded: String(p.j[p.j.index(after: c)...])) else { return }
+        let u = Self.sub("img").appendingPathComponent(p.id + ".jpg")
+        disk.async { try? d.write(to: u, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+    }
+    func picture(_ name: String) -> Data? {
+        guard name.hasSuffix(".jpg"), Self.safe(name) else { return nil }
+        disk.sync {}; return try? Data(contentsOf: Self.sub("img").appendingPathComponent(name))
+    }
+    private func share(_ v: String) {
+        struct S: Decodable { var n: String; var j: String }
+        guard let s = try? JSONDecoder().decode(S.self, from: Data(v.utf8)), let d = Data(base64Encoded: s.j), var top = web?.window?.rootViewController else { return }
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent(s.n.filter { $0.isLetter || $0.isNumber || " ._-".contains($0) })
+        guard (try? d.write(to: u)) != nil else { return }
+        while let p = top.presentedViewController { top = p }
+        let a = UIActivityViewController(activityItems: [u], applicationActivities: nil)
+        a.popoverPresentationController?.sourceView = top.view; a.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: 90, width: 1, height: 1)
+        top.present(a, animated: true)
+    }
     static func js(_ s: String) -> String {
         guard let d = try? JSONSerialization.data(withJSONObject: [s]), let a = String(data: d, encoding: .utf8) else { return "\"\"" }
         return String(a.dropFirst().dropLast())
@@ -35,10 +70,10 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
 
     /// Runs before the page: hands it everything saved on this iPad.
     func startScript() -> WKUserScript {
-        disk.sync {}
+        _ = Self.sub("pages"); disk.sync {}
         ready = false
         let s = """
-        window.NAT={data:\(read("planner.json")),sync:\(read("sync.json")),link:\(Self.js(Keychain.get("link") ?? "")),bio:\(Self.js(Lock.shared.name)),lock:\(Lock.shared.on),
+        window.NAT={data:\(read("planner.json")),pgs:\(pages()),sync:\(read("sync.json")),link:\(Self.js(Keychain.get("link") ?? "")),bio:\(Self.js(Lock.shared.name)),lock:\(Lock.shared.on),
         post(t,v){window.webkit.messageHandlers.nat.postMessage([t,String(v)])}};
         try{Object.defineProperty(navigator,'clipboard',{value:{writeText:async t=>NAT.post('copy',t)}})}catch{}
         """
@@ -57,6 +92,9 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
         case "ask": Alerts.ask()
         case "brief": brief(v)
         case "ink": InkPage.present(v)
+        case "pg": keepPage(v)
+        case "img": keepPicture(v)
+        case "share": share(v)
         case "ready": ready = true; print("PLANNER ready"); waiting.forEach(run); waiting = []; Tests.go()
         case "log": print("PLANNER " + v)
         default: break

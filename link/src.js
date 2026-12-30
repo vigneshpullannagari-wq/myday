@@ -185,11 +185,12 @@ async function sync(env, days) {
   const D = {}, at = d => (D[d] ||= { d }), cd = {}, sl = new Map(slp.map(s => [s.id, s])), rc = new Map(rec.map(r => [r.cycle_id, r]));
   for (const c of cyc) { const s = sl.get(rc.get(c.id)?.sleep_id); cd[c.id] = s ? local(s.end, s.timezone_offset).slice(0, 10) : local(new Date(Date.parse(c.start) + 6 * 36e5).toISOString(), c.timezone_offset).slice(0, 10); }
   for (const s of slp) {
-    if (s.nap) continue; const o = at(local(s.end, s.timezone_offset).slice(0, 10)), z = s.score?.stage_summary, n = s.score?.sleep_needed;
+    if (s.nap) { const o = at(local(s.start, s.timezone_offset).slice(0, 10)); o.nap = (o.nap || 0) + mn(Date.parse(s.end) - Date.parse(s.start)); continue; }
+    const o = at(local(s.end, s.timezone_offset).slice(0, 10)), z = s.score?.stage_summary, n = s.score?.sleep_needed;
     const t = z ? z.total_light_sleep_time_milli + z.total_slow_wave_sleep_time_milli + z.total_rem_sleep_time_milli : null; if (o.sl && mn(t) < o.sl) continue;
     Object.assign(o, { on: local(s.start, s.timezone_offset).slice(0, 16), off: local(s.end, s.timezone_offset).slice(0, 16) });
-    if (z) Object.assign(o, { sl: mn(t), light: mn(z.total_light_sleep_time_milli), deep: mn(z.total_slow_wave_sleep_time_milli), rem: mn(z.total_rem_sleep_time_milli), awake: mn(z.total_awake_time_milli) });
-    if (n) Object.assign(o, { need: mn((n.baseline_milli || 0) + (n.need_from_sleep_debt_milli || 0) + (n.need_from_recent_strain_milli || 0) + (n.need_from_recent_nap_milli || 0)), debt: mn(n.need_from_sleep_debt_milli) });
+    if (z) Object.assign(o, { sl: mn(t), light: mn(z.total_light_sleep_time_milli), deep: mn(z.total_slow_wave_sleep_time_milli), rem: mn(z.total_rem_sleep_time_milli), awake: mn(z.total_awake_time_milli), inb: mn(z.total_in_bed_time_milli), cyc: r1(z.sleep_cycle_count), dist: r1(z.disturbance_count) });
+    if (n) Object.assign(o, { need: mn((n.baseline_milli || 0) + (n.need_from_sleep_debt_milli || 0) + (n.need_from_recent_strain_milli || 0) + (n.need_from_recent_nap_milli || 0)), debt: mn(n.need_from_sleep_debt_milli), base: mn(n.baseline_milli), nst: mn(n.need_from_recent_strain_milli), nnap: mn(n.need_from_recent_nap_milli) });
     Object.assign(o, { perf: r1(s.score?.sleep_performance_percentage), eff: r1(s.score?.sleep_efficiency_percentage), cons: r1(s.score?.sleep_consistency_percentage), resp: r1(s.score?.respiratory_rate, 1) });
   }
   for (const r of rec) { const d = cd[r.cycle_id], s = r.score; if (d && s) Object.assign(at(d), { rec: r1(s.recovery_score), rhr: r1(s.resting_heart_rate), hrv: r1(s.hrv_rmssd_milli), spo2: r1(s.spo2_percentage, 1), skin: r1(s.skin_temp_celsius, 1) }); }

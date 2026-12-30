@@ -63,7 +63,7 @@ jobs:
             planner/Planner.ipa
             planner/planner-source.json
   ipad-test:
-    if: github.event_name == 'workflow_dispatch'
+    if: contains(github.event.head_commit.message, '[test]')
     runs-on: macos-26-intel
     timeout-minutes: 65
     steps:

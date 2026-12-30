@@ -51,7 +51,7 @@ Object.assign(R, {
 const cp = async (t, m) => { try { await navigator.clipboard.writeText(t); toast(m); } catch { open('Copy this', `<p class="mut">Select everything in the box and copy it.</p><textarea class="inp" rows="12" readonly>${h(t)}</textarea>`); } };
 const ext = (u, t) => `<a href="https://${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
 Object.assign(A, {
-  wopen: () => { close(); V.body = 'whoop'; if (wDays() > 1 && !LW.on()) { go('body'); return A.wguide(); } go('body'); }, wsync: async () => { if (await LW.sync()) toast('WHOOP is up to date'); else if (LW.code) toast(wWhy()); }, woff: () => { setCfg({ wl: 0 }); LW.code = ''; toast('Syncing stopped. Your saved scores stay.', () => setCfg({ wl: 1 })); },
+  wopen: () => { close(); V.body = 'sleep'; go('body'); }, wsync: async () => { if (await LW.sync()) toast('WHOOP is up to date'); else if (LW.code) toast(wWhy()); }, woff: () => { setCfg({ wl: 0 }); LW.code = ''; toast('Syncing stopped. Your saved scores stay.', () => setCfg({ wl: 1 })); },
   wgo: async () => {
     if (NAT && !NAT.link) { close(); return A.natlink(); } if (LW.busy || SY.busy) return; LW.busy = 1; paint(); const a = await SY.now(1); LW.busy = 0; if (!a) { LW.code = SY.code; LW.msg = SY.msg; paint(); if ($('#gerr')) $('#gerr').innerHTML = wErr(); return; }
     if (!NAT && !cfg().ln) setCfg({ ln: 1 }); LW.code = ''; if (await LW.sync(1)) { close(); toast(`Connected. ${plural(wDays(), 'day')} of WHOOP loaded, and your iPad can sync.`); } else { if ($('#gerr')) $('#gerr').innerHTML = `<p class="wer" style="background:rgba(127,224,164,.16)">Your link works, so your iPad can sync.</p>` + wErr(); }

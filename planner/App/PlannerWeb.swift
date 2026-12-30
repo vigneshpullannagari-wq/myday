@@ -9,7 +9,8 @@ final class Files: NSObject, WKURLSchemeHandler {
     func webView(_ w: WKWebView, start t: WKURLSchemeTask) {
         guard let u = t.request.url, let www = Bundle.main.resourceURL?.appendingPathComponent("www") else { return }
         let f = www.appendingPathComponent(u.path).standardizedFileURL
-        guard f.path.hasPrefix(www.standardizedFileURL.path + "/"), let d = try? Data(contentsOf: f), let type = types[f.pathExtension] else {
+        let own = u.path.hasPrefix("/img/") ? Hub.shared.picture(String(u.path.dropFirst(5))) : nil
+        guard f.path.hasPrefix(www.standardizedFileURL.path + "/"), let d = own ?? (try? Data(contentsOf: f)), let type = types[f.pathExtension] else {
             t.didReceive(HTTPURLResponse(url: u, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!); t.didFinish(); return
         }
         t.didReceive(HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type + (type.hasPrefix("text") ? "; charset=utf-8" : ""), "Content-Length": "\(d.count)", "Cache-Control": "no-cache"])!)

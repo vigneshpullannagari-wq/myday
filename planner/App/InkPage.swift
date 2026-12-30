@@ -12,9 +12,11 @@ struct WebStroke: Codable, Equatable {
 }
 
 enum InkConvert {
+    /// White ink is drawn dark on light paper, and saved as white so it follows the paper.
+    @MainActor static var dark: String?
     static func r1(_ x: CGFloat) -> Double { (Double(x) * 10).rounded() / 10 }
 
-    static func toWeb(_ d: PKDrawing) -> [WebStroke] {
+    @MainActor static func toWeb(_ d: PKDrawing) -> [WebStroke] {
         var out: [WebStroke] = []
         for s in d.strokes where s.path.count > 0 {
             let ranges: [ClosedRange<CGFloat>] = s.mask == nil ? [0...CGFloat(s.path.count - 1)] : s.maskedPathRanges
@@ -33,13 +35,14 @@ enum InkConvert {
                 }
                 var al: CGFloat = 1; let col = s.ink.color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)); col.getRed(nil, green: nil, blue: nil, alpha: &al)
                 let op = marker ? 0.42 * Double(al) : Double(al)
-                out.append(WebStroke(c: hex(col), w: r1(avg), p: p, a: op < 0.98 ? (op * 100).rounded() / 100 : nil, i: s.ink.inkType == .pen ? nil : s.ink.inkType.rawValue))
+                let shown = hex(col)
+                out.append(WebStroke(c: shown == dark ? "#ffffff" : shown, w: r1(avg), p: p, a: op < 0.98 ? (op * 100).rounded() / 100 : nil, i: s.ink.inkType == .pen ? nil : s.ink.inkType.rawValue))
             }
         }
         return out
     }
 
-    static func toPencil(_ l: [WebStroke]) -> PKDrawing {
+    @MainActor static func toPencil(_ l: [WebStroke]) -> PKDrawing {
         PKDrawing(strokes: l.compactMap { s in
             guard s.p.count >= 3 else { return nil }
             let type = s.i.flatMap { PKInkingTool.InkType(rawValue: $0) } ?? .pen, marker = type == .marker
@@ -49,7 +52,7 @@ enum InkConvert {
                 pts.append(PKStrokePoint(location: CGPoint(x: s.p[k], y: s.p[k + 1]), timeOffset: Double(k) * 0.004, size: CGSize(width: z, height: z), opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2))
             }
             let alpha = marker ? min(1, (s.a ?? 0.42) / 0.42) : (s.a ?? 1)
-            return PKStroke(ink: PKInk(type, color: color(s.c).withAlphaComponent(alpha)), path: PKStrokePath(controlPoints: pts, creationDate: Date()))
+            return PKStroke(ink: PKInk(type, color: color(s.c == "#ffffff" ? dark ?? s.c : s.c).withAlphaComponent(alpha)), path: PKStrokePath(controlPoints: pts, creationDate: Date()))
         })
     }
     static func hex(_ c: UIColor) -> String {
@@ -66,16 +69,18 @@ enum InkConvert {
 /// Paper drawn behind the ink: plain, dots, lines or squares.
 final class Paper: UIView {
     var kind = "dots" { didSet { tile() } }
+    var tint = "dark" { didSet { tile() } }
+    static func fill(_ t: String) -> UIColor { InkConvert.color(t == "white" ? "#fbfbf8" : t == "cream" ? "#f5eddb" : "#0e111b") }
     static let kinds = [("dots", "Dots"), ("lines", "Lines"), ("grid", "Squares"), ("plain", "Plain")]
     private func tile() {
-        let s: CGFloat = kind == "lines" ? 36 : 30
+        let s: CGFloat = kind == "lines" || kind == "cornell" ? 36 : 30, night = tint == "dark"
         let f = UIGraphicsImageRendererFormat(); f.scale = 3; f.opaque = true
         let img = UIGraphicsImageRenderer(size: CGSize(width: s, height: s), format: f).image { c in
-            UIColor(red: 0.055, green: 0.066, blue: 0.105, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: s, height: s))
-            UIColor(white: 1, alpha: kind == "dots" ? 0.24 : 0.12).setFill()
+            Self.fill(tint).setFill(); c.fill(CGRect(x: 0, y: 0, width: s, height: s))
+            (night ? UIColor(white: 1, alpha: kind == "dots" ? 0.24 : 0.12) : UIColor(red: 0.12, green: 0.16, blue: 0.27, alpha: kind == "dots" ? 0.3 : 0.16)).setFill()
             switch kind {
             case "dots": c.cgContext.fillEllipse(in: CGRect(x: s / 2 - 1, y: s / 2 - 1, width: 2, height: 2))
-            case "lines": c.fill(CGRect(x: 0, y: s - 0.8, width: s, height: 0.8))
+            case "lines", "cornell": c.fill(CGRect(x: 0, y: s - 0.8, width: s, height: 0.8))
             case "grid": c.fill(CGRect(x: 0, y: s - 0.7, width: s, height: 0.7)); c.fill(CGRect(x: s - 0.7, y: 0, width: 0.7, height: s))
             default: break
             }
@@ -86,12 +91,15 @@ final class Paper: UIView {
 
 @MainActor
 final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate {
-    struct In: Codable { var id: String; var t: String; var ink: [WebStroke]; var bg: String }
+    /// back is a picture of the typed text, photos or PDF that sit under the handwriting.
+    struct In: Codable { var id: String; var t: String; var ink: [WebStroke]; var bg: String; var pc: String?; var h: Double?; var back: String? }
+    private var tall: CGFloat { CGFloat(note.h ?? 1414) }
+    private var under: UIImage?
     private var note: In
     private let canvas = PKCanvasView(), paper = Paper(), picker: PKToolPicker, name = UITextField()
     private var wide: CGFloat = 0, dirty = false, send: DispatchWorkItem?
     private static var folder: URL { let u = Hub.folder.appendingPathComponent("ink", isDirectory: true); try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u }
-    private var file: URL { Self.folder.appendingPathComponent(note.id.filter { $0.isLetter || $0.isNumber } + ".drawing") }
+    private var file: URL { Self.folder.appendingPathComponent(note.id.filter { $0.isLetter || $0.isNumber } + "-" + (note.pc ?? "dark") + ".drawing") }
     private var twin: URL { file.deletingPathExtension().appendingPathExtension("json") }
 
     static func present(_ v: String) {
@@ -104,8 +112,11 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
     }
     init(_ n: In) {
         note = n
+        let light = n.pc == "white" || n.pc == "cream"
+        InkConvert.dark = light ? (n.pc == "cream" ? "#231d12" : "#16181f") : nil
+        if let b = n.back, let c = b.firstIndex(of: ","), let d = Data(base64Encoded: String(b[b.index(after: c)...])) { under = UIImage(data: d) }
         picker = PKToolPicker(toolItems: [
-            PKToolPickerInkingItem(type: .pen, color: .white, width: 4), PKToolPickerInkingItem(type: .monoline, color: InkConvert.color("#7cc4ff"), width: 3),
+            PKToolPickerInkingItem(type: .pen, color: InkConvert.color(InkConvert.dark ?? "#ffffff"), width: 4), PKToolPickerInkingItem(type: .monoline, color: InkConvert.color("#7cc4ff"), width: 3),
             PKToolPickerInkingItem(type: .pencil, color: InkConvert.color("#c9cedb"), width: 5), PKToolPickerInkingItem(type: .marker, color: InkConvert.color("#ffd166"), width: 24),
             PKToolPickerEraserItem(type: .vector), PKToolPickerEraserItem(type: .bitmap), PKToolPickerLassoItem(), PKToolPickerRulerItem()])
         super.init(nibName: nil, bundle: nil)
@@ -118,7 +129,9 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
         canvas.frame = view.bounds; canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         canvas.backgroundColor = .clear; canvas.isOpaque = false; canvas.overrideUserInterfaceStyle = .light // keeps white ink white on the dark page
         canvas.alwaysBounceVertical = true; canvas.contentInsetAdjustmentBehavior = .always
-        paper.kind = note.bg; paper.layer.anchorPoint = .zero; canvas.insertSubview(paper, at: 0)
+        paper.kind = note.bg; paper.tint = note.pc ?? "dark"; paper.layer.anchorPoint = .zero
+        if let under { let v = UIImageView(image: under); v.frame = CGRect(x: 0, y: 0, width: 1000, height: tall); paper.addSubview(v) }
+        canvas.insertSubview(paper, at: 0)
         view.addSubview(canvas)
         canvas.drawing = saved() ?? InkConvert.toPencil(note.ink)
         canvas.delegate = self
@@ -147,9 +160,9 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
         let z = w / 1000; canvas.minimumZoomScale = z; canvas.maximumZoomScale = z * 4; canvas.zoomScale = z
         size(); if first { canvas.contentOffset = CGPoint(x: 0, y: -canvas.adjustedContentInset.top) }
     }
-    /// The page is always 1000 wide, and grows as you write further down.
+    /// The page is always 1000 wide, and as tall as it is in the note.
     private func size() {
-        let z = canvas.zoomScale, b = canvas.drawing.bounds, h = max(canvas.bounds.height / canvas.minimumZoomScale + 200, (b.isNull || b.isInfinite ? 0 : b.maxY) + 900)
+        let z = canvas.zoomScale, b = canvas.drawing.bounds, h = max(tall, (b.isNull || b.isInfinite ? 0 : b.maxY) + 40)
         canvas.contentSize = CGSize(width: 1000 * z, height: h * z)
         paper.transform = .identity; paper.bounds = CGRect(x: 0, y: 0, width: 1000, height: h); paper.layer.position = .zero; paper.transform = CGAffineTransform(scaleX: z, y: z)
         canvas.sendSubviewToBack(paper)
@@ -178,14 +191,13 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
     private func finish() { save(); picker.setVisible(false, forFirstResponder: canvas); NotificationCenter.default.removeObserver(self); dismiss(animated: true) }
 
     private func sharePDF() {
-        let d = canvas.drawing, bottom = max(1, d.bounds.isNull ? 1 : d.bounds.maxY), page = CGRect(x: 0, y: 0, width: 1000, height: 1414), n = max(1, Int((bottom / page.height).rounded(.up)))
-        let title = (name.text?.isEmpty == false ? name.text! : "Drawing").filter { $0.isLetter || $0.isNumber || $0 == " " }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf")
+        let d = canvas.drawing, b = d.bounds, page = CGRect(x: 0, y: 0, width: 1000, height: max(tall, b.isNull || b.isInfinite ? 0 : b.maxY + 40))
+        let title = (name.text?.isEmpty == false ? name.text! : "Page").filter { $0.isLetter || $0.isNumber || $0 == " " }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(title + ".pdf"), tint = note.pc ?? "dark"
         let data = UIGraphicsPDFRenderer(bounds: page).pdfData { c in
-            for i in 0..<n {
-                c.beginPage(); UIColor(red: 0.055, green: 0.066, blue: 0.105, alpha: 1).setFill(); c.fill(page)
-                UITraitCollection(userInterfaceStyle: .light).performAsCurrent { d.image(from: page.offsetBy(dx: 0, dy: CGFloat(i) * page.height), scale: 2).draw(in: page) }
-            }
+            c.beginPage(); Paper.fill(tint).setFill(); c.fill(page)
+            under?.draw(in: CGRect(x: 0, y: 0, width: 1000, height: tall))
+            UITraitCollection(userInterfaceStyle: .light).performAsCurrent { d.image(from: page, scale: 2).draw(in: page) }
         }
         guard (try? data.write(to: url)) != nil else { return }
         let a = UIActivityViewController(activityItems: [url], applicationActivities: nil); a.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItems?.first; present(a, animated: true)
@@ -193,6 +205,7 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
 
     /// Test builds: a drawing must survive web to iPad and back.
     static func selfTest() {
+        InkConvert.dark = nil
         var wave: [Double] = []
         for k in 0..<30 { let x = Double(k) * 10; wave.append(200 + x); wave.append(300 + 60 * sin(x / 30)); wave.append(45) }
         let pen = WebStroke(c: "#ffb067", w: 4, p: wave, a: nil, i: nil)
@@ -203,6 +216,6 @@ final class InkPage: UIViewController, PKCanvasViewDelegate, UITextFieldDelegate
         for (x, y) in zip(back, again) { let i = x.p.count - 3, j = y.p.count - 3; drift = max(drift, abs(x.p[i] - y.p[j]) + abs(x.p[i + 1] - y.p[j + 1])) }
         for s in back { print("PLANNER inktest", s.c, "width", s.w, "kind", s.i ?? "pen", "alpha", s.a ?? 1, "points", s.p.count / 3, "ends", Array(s.p.suffix(3))) }
         print("PLANNER inktest strokes", back.count, "drift", drift)
-        if let j = try? JSONEncoder().encode(back) { Hub.shared.run("DB.put('note',{id:'inktest',t:'Projectile motion',b:'',d:today(),sub:'Physics HL',bg:'grid',ink:\(String(decoding: j, as: UTF8.self))});setTimeout(()=>NAT.ink('inktest'),1500)") }
+        if let j = try? JSONEncoder().encode(back) { Hub.shared.run("DB.put('note',{id:'inktest',t:'Projectile motion',b:'',d:today(),nb:'nb_phys',sub:'Physics HL',bg:'grid',np:1,eu:Date.now()});DB.put('pg',{id:'inktest.1',n:'inktest',i:1,s:NX.shard('inktest.1'),tb:[{k:'h1',r:[['Key ideas',0]]},{k:'ul',r:[['Horizontal speed never changes',0]]}],ink:(\(String(decoding: j, as: UTF8.self))).map(NX.pack)});setTimeout(()=>NAT.ink('inktest.1'),1500)") }
     }
 }
