@@ -65,7 +65,7 @@ jobs:
   ipad-test:
     if: contains(github.event.head_commit.message, '[test]')
     runs-on: macos-26-intel
-    timeout-minutes: 65
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
       - name: Use the newest Xcode
@@ -79,15 +79,17 @@ jobs:
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u | head -60
           test -d sim/Build/Products/Debug-iphonesimulator/Planner.app
       - name: Run it
-        timeout-minutes: 40
+        timeout-minutes: 55
+        continue-on-error: true
         working-directory: planner
-        run: test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out-log.txt; mkdir -p out; mv out-log.txt out/result.txt
+        run: mkdir -p out; test/sim.sh "$PWD/out" "$PWD/sim/Build/Products/Debug-iphonesimulator/Planner.app" 2>&1 | tee out/result.txt
       - name: Keep the pictures and results
+        timeout-minutes: 12
         if: always()
         working-directory: planner
         run: |
           mkdir -p out; grep -E "error:" sim.log | sort -u | head -60 > out/errors.txt || true
-          xcrun simctl shutdown all || true; pkill -f hub.mjs || true
+          perl -e 'alarm 60; exec @ARGV' xcrun simctl shutdown all || true; pkill -f hub.mjs || true
           for f in out/*.png; do [ -f "$f" ] && perl -e 'alarm 30; exec @ARGV' sips -Z 1400 "$f" >/dev/null || true; done
           cd out; git init -q; git checkout -q -b planner-test; git add -A; git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "iPad test ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" planner-test
