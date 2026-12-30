@@ -45,25 +45,33 @@ Object.assign(A, {
 });
 FORMS.natlink = f => { const m = f.u.trim().match(/^(https:\/\/[a-z0-9.-]+)\/[co]\/([a-f0-9]{48})(\/mcp)?\/?$/i); if (!m) return toast('That isn\'t a private link address'); close(); NAT.setLink(m[1] + '/c/' + m[2]); };
 
+/* every reminder due between two moments, shared by the iPad and Mac apps */
+const alKinds = () => ({ task: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) });
+const alerts = (from, to) => {
+  const at = (d, t) => day(d).getTime() + mins(t) * 60000, T = today(), al = alKinds(), L = [], put = (id, t, b, w) => w > from && w < to && L.push({ id, t, b, at: w });
+  for (const t of list('task')) { if (t.done || t.d < T) continue; if (al.task && t.h) put('t' + t.id, t.t, `At ${t.h}`, at(t.d, t.h) - 10 * 60000); if (al.dl && t.dl) { put('d' + t.id, t.t, 'Due tomorrow', at(add(t.d, -1), '18:00')); put('e' + t.id, t.t, 'Due today', at(t.d, '07:30')); } }
+  if (al.dl) for (const e of exams()) put('x' + e.id, `${e.sub} exam tomorrow`, e.t || 'Pack your bag and sleep early', at(add(e.d, -1), '18:00'));
+  if (al.pay) for (const r of recs()) { const d = T.slice(0, 8) + pad(Math.min(r.day, mLen(T.slice(0, 7)))); put('r' + r.id, `${r.n} ${r.inc ? 'comes in' : 'goes out'} today`, rs(r.amt), at(d, '09:00')); }
+  if (al.bed) { const b = tonight().bed; put('bed', 'Wind down', `In bed by ${b} for a ${tonight().wake} wake-up`, at(T, b) - 30 * 60000); for (let i = 1; i < 7; i++) put('bed' + i, 'Wind down', `Bedtime is ${cfg().bed}`, at(add(T, i), cfg().bed) - 30 * 60000); }
+  return L.sort((a, b) => a.at - b.at);
+};
+const AL = [['task', 'Tasks with a time', '10 minutes before'], ['dl', 'Deadlines and exams', 'The evening before and that morning'], ['bed', 'Bedtime', '30 minutes before'], ['pay', 'Regular payments', 'At 9:00 on the day']];
+const alRows = () => { const al = alKinds(); return `<div class="wdo">${AL.map(([k, n, d]) => `<div class="sr"><span>${n}<small>${d}</small></span><button class="sw" role="switch" data-a="natal" data-v="${k}" aria-checked="${!!al[k]}" aria-label="${n}"><i></i></button></div>`).join('')}</div>`; };
+A.natal = b => { const k = b.dataset.v, al = alKinds(); al[k] = al[k] ? 0 : 1; setCfg({ al }); b.setAttribute('aria-checked', !!al[k]); };
+
 /* ---------- only inside the iPad app ---------- */
 if (NAT) {
   document.documentElement.classList.add('nat');
   NAT.setLink = async u => { NAT.link = u; NAT.post('link', u); SY.s = { seq: 0, first: 1, out: {} }; SY.code = ''; SY.hold = 0; toast('Connecting'); if (await SY.now(1)) { toast('Connected. Your web planner is here.'); if (await LW.sync(1)) paint(); else LW.code = ''; go(page, 0, 1); } else toast(SY.why()); };
-  /* what the lock screen, widgets and alerts need, worked out here and shown by the iPad */
-  const at = (d, t) => day(d).getTime() + mins(t) * 60000;
+  /* what the lock screen and widgets need, worked out here and shown by the iPad */
   NAT.brief = () => {
-    const T = today(), al = { task: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) }, L = [], now = Date.now(), put = (id, t, b, w) => w > now + 5000 && w < now + 30 * 864e5 && L.push({ id, t, b, at: w });
-    for (const t of list('task')) { if (t.done || t.d < T) continue; if (al.task && t.h) put('t' + t.id, t.t, `At ${t.h}`, at(t.d, t.h) - 10 * 60000); if (al.dl && t.dl) { put('d' + t.id, t.t, 'Due tomorrow', at(add(t.d, -1), '18:00')); put('e' + t.id, t.t, 'Due today', at(t.d, '07:30')); } }
-    if (al.dl) for (const e of exams()) put('x' + e.id, `${e.sub} exam tomorrow`, e.t || 'Pack your bag and sleep early', at(add(e.d, -1), '18:00'));
-    if (al.pay) for (const r of recs()) { const d = T.slice(0, 8) + pad(Math.min(r.day, mLen(T.slice(0, 7)))); put('r' + r.id, `${r.n} ${r.inc ? 'comes in' : 'goes out'} today`, rs(r.amt), at(d, '09:00')); }
-    if (al.bed) { const b = tonight().bed; put('bed', 'Wind down', `In bed by ${b} for a ${tonight().wake} wake-up`, at(T, b) - 30 * 60000); for (let i = 1; i < 7; i++) put('bed' + i, 'Wind down', `Bedtime is ${cfg().bed}`, at(add(T, i), cfg().bed) - 30 * 60000); }
+    const T = today();
     const w = who(), [s, sp] = safe(), ex = exams()[0], pl = planned(T);
-    return { alerts: cfg().aon ? L.sort((a, b) => a.at - b.at).slice(0, 60) : [], widget: { d: T, rec: w.rec ?? null, strain: w.st ?? null, sleep: w.sl ?? null, bed: tonight().bed, work: sessOn(T) || wGym(T) ? 'Done' : pl ? pl.n : 'Rest day', safe: Math.max(0, Math.round(s - sp)), exam: ex ? { n: ex.sub, d: ex.d } : null, next: list('task').filter(t => !t.done && t.d >= T && t.d <= add(T, 7)).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : byTime(a, b)).slice(0, 12).map(t => ({ t: t.t, d: t.d, h: t.h || '', dl: t.dl ? 1 : 0 })) } };
+    return { alerts: cfg().aon ? alerts(Date.now() + 5000, Date.now() + 30 * 864e5).slice(0, 60) : [], widget: { d: T, rec: w.rec ?? null, strain: w.st ?? null, sleep: w.sl ?? null, bed: tonight().bed, work: sessOn(T) || wGym(T) ? 'Done' : pl ? pl.n : 'Rest day', safe: Math.max(0, Math.round(s - sp)), exam: ex ? { n: ex.sub, d: ex.d } : null, next: list('task').filter(t => !t.done && t.d >= T && t.d <= add(T, 7)).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : byTime(a, b)).slice(0, 12).map(t => ({ t: t.t, d: t.d, h: t.h || '', dl: t.dl ? 1 : 0 })) } };
   };
   let last = ''; setInterval(() => { const b = NAT.brief(), j = JSON.stringify(b); if (j !== last) { last = j; NAT.post('brief', j); } }, 3000);
-  const AL = [['task', 'Tasks with a time', '10 minutes before'], ['dl', 'Deadlines and exams', 'The evening before and that morning'], ['bed', 'Bedtime', '30 minutes before'], ['pay', 'Regular payments', 'At 9:00 on the day']];
-  SN.splice(5, 0, ['ipad', 'iPad']); SETS.ipad = () => { const al = { task: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) }; return `<div class="c2e">${pan('Web planner', '<div data-r="syp"></div>' + (NAT.link ? '<button class="lk" data-a="natun" style="color:var(--mut)">Disconnect this iPad</button>' : ''))}${pan('Privacy', `<div class="sr"><span>Lock with ${h(NAT.bio || 'passcode')}<small>Asks when you come back after a minute</small></span><button class="sw" role="switch" data-a="natlock" aria-checked="${!!NAT.lock}" aria-label="Lock"><i></i></button></div>`)}</div>${pan('Alerts', `<div class="sr"><span>Allow alerts<small>They work without internet</small></span><button class="sw" role="switch" data-a="nataon" aria-checked="${!!cfg().aon}" aria-label="Allow alerts"><i></i></button></div><div class="wdo">${AL.map(([k, n, d]) => `<div class="sr"><span>${n}<small>${d}</small></span><button class="sw" role="switch" data-a="natal" data-v="${k}" aria-checked="${!!al[k]}" aria-label="${n}"><i></i></button></div>`).join('')}</div>`)}`; };
-  Object.assign(A, { natlock: b => { NAT.lock = !NAT.lock; NAT.post('lock', NAT.lock ? '1' : ''); b.setAttribute('aria-checked', NAT.lock); }, nataon: b => { const v = cfg().aon ? 0 : 1; setCfg({ aon: v }); b.setAttribute('aria-checked', !!v); if (v) NAT.post('ask', ''); }, natal: b => { const k = b.dataset.v, al = { task: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) }; al[k] = al[k] ? 0 : 1; setCfg({ al }); b.setAttribute('aria-checked', !!al[k]); }, pencil: b => NAT.ink(b.dataset.id) });
+  SN.splice(5, 0, ['ipad', 'iPad']); SETS.ipad = () => `<div class="c2e">${pan('Web planner', '<div data-r="syp"></div>' + (NAT.link ? '<button class="lk" data-a="natun" style="color:var(--mut)">Disconnect this iPad</button>' : ''))}${pan('Privacy', `<div class="sr"><span>Lock with ${h(NAT.bio || 'passcode')}<small>Asks when you come back after a minute</small></span><button class="sw" role="switch" data-a="natlock" aria-checked="${!!NAT.lock}" aria-label="Lock"><i></i></button></div>`)}</div>${pan('Alerts', `<div class="sr"><span>Allow alerts<small>They work without internet</small></span><button class="sw" role="switch" data-a="nataon" aria-checked="${!!cfg().aon}" aria-label="Allow alerts"><i></i></button></div>${alRows()}`)}`;
+  Object.assign(A, { natlock: b => { NAT.lock = !NAT.lock; NAT.post('lock', NAT.lock ? '1' : ''); b.setAttribute('aria-checked', NAT.lock); }, nataon: b => { const v = cfg().aon ? 0 : 1; setCfg({ aon: v }); b.setAttribute('aria-checked', !!v); if (v) NAT.post('ask', ''); }, pencil: b => NAT.ink(b.dataset.id) });
   /* Apple Pencil pages open in the iPad's own drawing screen, and come back as the same strokes the web uses */
   NAT.ink = id => { const n = one('note', id); if (n) NAT.post('ink', JSON.stringify({ id, t: n.t || '', ink: n.ink || [], bg: n.bg || 'dots' })); };
   NAT.inkDone = (id, ink, t, bg) => { const n = one('note', id); if (!n) return; DB.put('note', { ...n, ink, t: t || n.t, bg }); if (page === 'journal' && V.note === id) showNote(id); };
