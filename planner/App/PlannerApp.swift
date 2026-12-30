@@ -2,6 +2,16 @@ import SwiftUI
 import AVFoundation
 import UserNotifications
 
+/// Shown only when the page takes more than a moment.
+private struct Opening: View {
+    @State private var show = false
+    var body: some View {
+        VStack(spacing: 14) { ProgressView().controlSize(.large); Text("Opening your planner").foregroundStyle(.secondary) }
+            .opacity(show ? 1 : 0)
+            .task { try? await Task.sleep(for: .seconds(2)); withAnimation { show = true } }
+    }
+}
+
 @main
 struct PlannerApp: App {
     @StateObject private var hub = Hub.shared
@@ -18,7 +28,8 @@ struct PlannerApp: App {
     var body: some Scene {
         WindowGroup {
             ZStack {
-                PlannerWeb().ignoresSafeArea()
+                PlannerWeb().ignoresSafeArea().id(hub.turn).task(id: hub.turn) { await hub.watch() }
+                if !hub.ready { Opening() }
                 if lock.locked || (lock.on && phase != .active) { LockScreen(lock: lock) }
             }
             .background(Color(red: 0.027, green: 0.031, blue: 0.051).ignoresSafeArea())

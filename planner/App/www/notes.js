@@ -95,7 +95,7 @@ const NX = (() => {
     if (q) l = l.filter(n => (n.t + ' ' + (nbOf(n)?.n || '') + ' ' + (n.b || '') + ' ' + pagesOf(n).map(p => plain(p.tb) + ' ' + (p.pt || '') + ' ' + (p.bx || []).map(b => b.t).join(' ')).join(' ')).toLowerCase().includes(q));
     return l.sort(L.sort === 'title' ? (a, b) => (a.t || 'zz').localeCompare(b.t || 'zz') : L.sort === 'made' ? (a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : edited(b) - edited(a) : (a, b) => edited(b) - edited(a));
   };
-  const when = n => { const t = new Date(edited(n)), d = iso(t); return d === today() ? pad(t.getHours()) + ':' + pad(t.getMinutes()) : nice(d); };
+  const when = n => { const t = new Date(edited(n)), d = iso(t); return d === today() ? h12(pad(t.getHours()) + ':' + pad(t.getMinutes())) : nice(d); };
   Object.assign(R, {
     nxs: () => {
       const all = live(), cnt = {}, sc = {}; for (const n of all) { const b = nbOf(n); if (!b) continue; cnt[b.id] = (cnt[b.id] || 0) + 1; if (n.sec) sc[b.id + n.sec] = (sc[b.id + n.sec] || 0) + 1; } const bin = list('note').filter(n => n.del).length, gs = [...new Set(nbs().map(b => b.g || 'Other'))];

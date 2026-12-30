@@ -10,7 +10,9 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
     static let shared = Hub()
     @Published var asking: String?
     weak var web: WKWebView?
-    private var ready = false
+    @Published private(set) var ready = false
+    /// Goes up when the page has to be started again.
+    @Published private(set) var turn = 0
     private var waiting: [String] = []
     private let disk = DispatchQueue(label: "planner.disk", qos: .utility)
     private var alertsNow = ""
@@ -71,7 +73,7 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
     /// Runs before the page: hands it everything saved on this iPad.
     func startScript() -> WKUserScript {
         _ = Self.sub("pages"); disk.sync {}
-        ready = false
+        if ready { ready = false }
         let s = """
         window.NAT={data:\(read("planner.json")),pgs:\(pages()),sync:\(read("sync.json")),link:\(Self.js(Keychain.get("link") ?? "")),bio:\(Self.js(Lock.shared.name)),lock:\(Lock.shared.on),
         post(t,v){window.webkit.messageHandlers.nat.postMessage([t,String(v)])}};
@@ -81,7 +83,7 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
     }
 
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
-        guard m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == Files.scheme, let a = m.body as? [String], a.count == 2 else { return }
+        guard m.webView === web, m.frameInfo.isMainFrame, m.frameInfo.securityOrigin.protocol == Files.scheme, let a = m.body as? [String], a.count == 2 else { return }
         let v = a[1]
         switch a[0] {
         case "save": write("planner.json", v)
@@ -99,6 +101,13 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
         case "log": print("PLANNER " + v)
         default: break
         }
+    }
+    /// iPadOS now and then never starts the page, which leaves a black screen. Start it again instead of waiting for ever.
+    func watch() async {
+        let waits = [12, 25, 45]; guard !ready, turn < waits.count else { return }
+        try? await Task.sleep(for: .seconds(waits[turn]))
+        guard !Task.isCancelled, !ready else { return }
+        print("PLANNER starting the page again"); turn += 1
     }
     func run(_ s: String) {
         guard ready, let web else { waiting.append(s); return }

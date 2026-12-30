@@ -39,6 +39,9 @@ struct PlannerWeb: UIViewRepresentable {
         return w
     }
     func updateUIView(_ w: WKWebView, context: Context) {}
+    static func dismantleUIView(_ w: WKWebView, coordinator: Guide) {
+        w.stopLoading(); w.navigationDelegate = nil; w.uiDelegate = nil; w.configuration.userContentController.removeScriptMessageHandler(forName: "nat")
+    }
 
     final class Guide: NSObject, WKNavigationDelegate, WKUIDelegate {
         func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
