@@ -27,9 +27,10 @@ J1=$(b <<'JS'
   const rest = s => new Promise(r => setTimeout(r, s * 1000)), say = m => NAT.post('log', m);
   for (let i = 0; i < 60 && !one('task', 'web1'); i++) await rest(1);
   DB.put('task', { id: 'pad1', t: 'Sent from the iPad', d: today(), h: '', saw: !!one('task', 'web1') });
-  await rest(6); say('saw web item ' + !!one('task', 'web1') + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', waiting ' + Object.keys(SY.st().out).length + ', font ' + document.fonts.check('16px Geist'));
-  const cv = document.createElement('canvas'); cv.width = 600; cv.height = 400; const cg = cv.getContext('2d'); cg.fillStyle = '#c87a3c'; cg.fillRect(0, 0, 600, 400); NAT.post('img', JSON.stringify({ id: 'pic1', j: cv.toDataURL('image/jpeg') })); DB.put('img', { id: 'pic1', w: 600, h: 400 });
-  go('journal'); await rest(1); A.nxuse({ dataset: { v: 'econ' } }); await rest(2); const p1 = NX.E.order[0]; NX.put([[p1, { ...NX.pg(p1), im: [{ a: 'pic1', x: 300, y: 900, w: 400, h: 266 }] }]]); NX.save(1); await rest(2); say('note under-picture ' + ((await NX.backOf(p1)) || '').length + ', picture for the link ' + ((await NX.forLink({ id: 'pic1' })).j || '').length); say('SHOT note'); await rest(26); NX.leave(); await rest(5); say('SHOT notes'); await rest(26);
+  await rest(6); say('saw web item ' + !!one('task', 'web1') + ', whoop days ' + wDays() + ', code ' + SY.code + SY.msg + ', waiting ' + Object.keys(SY.st().out).length + ', font ' + document.fonts.check('16px Figtree'));
+  say('spanish units ' + ESC.length + ', words ' + esDecks().reduce((a, k) => a + esW(k).length, 0) + ', voice ' + (esVoice()?.lang || 'none') + ', speech ' + !srOff + ', tutor ' + !!ASK);
+  go('spanish'); await rest(5); say('SHOT spanish'); await rest(26);
+  plStart(lesson('food', 'g')); await rest(2); A.plgo(); A.plgo(); A.plgo(); await rest(1); { const x = LP.q[LP.i]; A.plpick({ dataset: { v: x.o.indexOf(x.a) } }); } await rest(1); say('lesson marked ' + LP.st + ', answers ' + esLog('esday')[today()]); say('SHOT lesson'); await rest(26); plClose();
   V.body = 'sleep'; V.demo = 1;
   V.set = 'ipad'; for (const p of ['today', 'body']) { go(p); await rest(7); say('SHOT ' + p); await rest(26); }
   for (let i = 0; i < 60 && !one('task', 'web3'); i++) await rest(1); say('later web item ' + !!one('task', 'web3')); say('whoop days ' + wDays() + ', waiting ' + Object.keys(SY.st().out).length + ', today ' + (who().rec ?? 'none')); say('DONE');
@@ -37,7 +38,7 @@ J1=$(b <<'JS'
 JS
 )
 J2=$(b <<'JS'
-setTimeout(() => NAT.post('log', 'after restart: later web item ' + !!one('task', 'web3') + ', own item ' + !!one('task', 'pad1') + ', notes ' + list('note').length + ' pages ' + Object.values(DB.d.pg).length + ', linked ' + SY.on() + ' ' + SY.code), 5000)
+setTimeout(() => NAT.post('log', 'after restart: later web item ' + !!one('task', 'web3') + ', own item ' + !!one('task', 'pad1') + ', spanish answers ' + (esLog('esday')[today()] || 0) + ', linked ' + SY.on() + ' ' + SY.code), 5000)
 JS
 )
 for try in 1 2 3; do
@@ -49,7 +50,7 @@ for try in 1 2 3; do
 done
 until_log main "saw web item" 200
 api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null
-for p in note notes today body; do until_log main "SHOT $p" 90 && shot "3-$p"; done
+for p in spanish lesson today body; do until_log main "SHOT $p" 90 && shot "3-$p"; done
 until_log main "DONE" 90; sleep 5
 echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'], 'picture', [len(i[1].get('j','')) for i in j['items'] if i[0]=='img'], 'pages', len([1 for i in j['items'] if i[0]=='pg']))")"
 start ink -testink YES -testjs "$J2"; until_log ink "after restart" 200; sleep 8; shot 4-ink
