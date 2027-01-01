@@ -46,16 +46,17 @@ Object.assign(A, {
 FORMS.natlink = f => { const m = f.u.trim().match(/^(https:\/\/[a-z0-9.-]+)\/[co]\/([a-f0-9]{48})(\/mcp)?\/?$/i); if (!m) return toast('That isn\'t a private link address'); close(); NAT.setLink(m[1] + '/c/' + m[2]); };
 
 /* every reminder due between two moments, shared by the iPad and Mac apps */
-const alKinds = () => ({ task: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) });
+const alKinds = () => ({ task: 1, ev: 1, dl: 1, bed: 1, pay: 1, ...(cfg().al || {}) });
 const alerts = (from, to) => {
   const at = (d, t) => day(d).getTime() + mins(t) * 60000, T = today(), al = alKinds(), L = [], put = (id, t, b, w) => w > from && w < to && L.push({ id, t, b, at: w });
   for (const t of list('task')) { if (t.done || t.d < T) continue; if (al.task && t.h) put('t' + t.id, t.t, `At ${h12(t.h)}`, at(t.d, t.h) - 10 * 60000); if (al.dl && t.dl) { put('d' + t.id, t.t, 'Due tomorrow', at(add(t.d, -1), '18:00')); put('e' + t.id, t.t, 'Due today', at(t.d, '07:30')); } }
   if (al.dl) for (const e of exams()) put('x' + e.id, `${e.sub} exam tomorrow`, e.t || 'Pack your bag and sleep early', at(add(e.d, -1), '18:00'));
+  if (al.ev) for (let i = 0; i < 31; i++) { const d = add(T, i); for (const e of evOn(d)) { if (!(e.rep ? evStart(e, d) : e.d === d)) continue; if (e.h) put('v' + e.id + d, evT(e, d), `At ${h12(e.h)}`, at(d, e.h) - 30 * 60000); else put('v' + e.id + d, evT(e, d), 'Today', at(d, '08:00')); } }
   if (al.pay) for (const r of recs()) { const d = T.slice(0, 8) + pad(Math.min(r.day, mLen(T.slice(0, 7)))); put('r' + r.id, `${r.n} ${r.inc ? 'comes in' : 'goes out'} today`, rs(r.amt), at(d, '09:00')); }
   if (al.bed) { const b = tonight().bed; put('bed', 'Wind down', `In bed by ${h12(b)} for a ${h12(tonight().wake)} wake-up`, at(T, b) - 30 * 60000); for (let i = 1; i < 7; i++) put('bed' + i, 'Wind down', `Bedtime is ${h12(cfg().bed)}`, at(add(T, i), cfg().bed) - 30 * 60000); }
   return L.sort((a, b) => a.at - b.at);
 };
-const AL = [['task', 'Tasks with a time', '10 minutes before'], ['dl', 'Deadlines and exams', 'The evening before and that morning'], ['bed', 'Bedtime', '30 minutes before'], ['pay', 'Regular payments', 'At 9 am on the day']];
+const AL = [['task', 'Tasks with a time', '10 minutes before'], ['ev', 'Events and birthdays', '30 minutes before, or 8 am on the day'], ['dl', 'Deadlines and exams', 'The evening before and that morning'], ['bed', 'Bedtime', '30 minutes before'], ['pay', 'Regular payments', 'At 9 am on the day']];
 const alRows = () => { const al = alKinds(); return `<div class="wdo">${AL.map(([k, n, d]) => `<div class="sr"><span>${n}</span><button class="sw" role="switch" data-a="natal" data-v="${k}" aria-checked="${!!al[k]}" aria-label="${n}"><i></i></button></div>`).join('')}</div>`; };
 A.natal = b => { const k = b.dataset.v, al = alKinds(); al[k] = al[k] ? 0 : 1; setCfg({ al }); b.setAttribute('aria-checked', !!al[k]); };
 
