@@ -4,11 +4,11 @@ const PUD = { id: 'push', n: 'Push-ups', plan: [{ d: '2027-01-01', n: 1, s: 1 }]
 const rec1 = (id, d0) => { const x = DB.d.count[id]; return x && !x.x ? x : d0; }, pu = () => rec1('push', PUD), wt = () => rec1('weight', WTD);
 const puN = d => { const p = [...(pu().plan || PUD.plan)].sort((a, b) => a.d < b.d ? -1 : 1).findLast(p => p.d <= d); return p ? Math.max(1, Math.round(p.n + gap(p.d, d) * p.s)) : 0; };
 const puOk = d => !!(pu().log || {})[d], puW = n => n.toLocaleString('en-IN') + (n === 1 ? ' push-up' : ' push-ups'), puFirst = () => (pu().plan || PUD.plan).map(p => p.d).sort()[0];
-const puRun = () => { let d = today(), n = 0; if (!puOk(d)) d = add(d, -1); while (puOk(d) && n < 999) { n++; d = add(d, -1); } return n; };
+const puRun = () => { let d = today(), n = 0; if (!puOk(d)) d = add(d, -1); while ((puOk(d) || offOn(d)) && d >= puFirst() && n < 999) { if (puOk(d)) n++; d = add(d, -1); } return n; };
 const puSum = () => Object.values(pu().log || {}).reduce((a, x) => a + (+x || 0), 0);
 const puLeft = () => { let s = 0; for (let d = puFirst(); d <= '2027-12-31'; d = add(d, 1)) s += puOk(d) ? +pu().log[d] : d >= today() ? puN(d) : 0; return s; };
 const puDay = d => nice(d).replace(/^(\d+ \w+)$/, `${WD[day(d).getDay()]} $1`);
-const puRow = d => { const n = puN(d), ok = puOk(d), fut = d > today(); return `<div class="task pr ${ok ? 'done' : ''} ${fut ? 'fut' : ''}">${fut ? '<i class="tk" aria-hidden="true"></i>' : `<button class="tk ${justId === 'pu' + d ? 'just' : ''}" data-a="putick" data-d="${d}" aria-pressed="${ok}" aria-label="${puW(n)}, ${puDay(d)}"></button>`}<${fut ? 'span' : `button data-a="putick" data-d="${d}"`} class="ti">${puW(n)}</${fut ? 'span' : 'button'}><small>${!ok && d < today() ? 'Missed ' + puDay(d).replace('Yesterday', 'yesterday') : puDay(d)}</small></div>`; };
+const puRow = d => { const n = puN(d), ok = puOk(d), fut = d > today(); return `<div class="task pr ${ok ? 'done' : ''} ${fut ? 'fut' : ''}">${fut ? '<i class="tk" aria-hidden="true"></i>' : `<button class="tk ${justId === 'pu' + d ? 'just' : ''}" data-a="putick" data-d="${d}" aria-pressed="${ok}" aria-label="${puW(n)}, ${puDay(d)}"></button>`}<${fut ? 'span' : `button data-a="putick" data-d="${d}"`} class="ti">${puW(n)}</${fut ? 'span' : 'button'}><small>${!ok && d < today() && offOn(d) ? h(offOn(d).k) + ', ' + puDay(d) : !ok && d < today() ? 'Missed ' + puDay(d).replace('Yesterday', 'yesterday') : puDay(d)}</small></div>`; };
 
 /* weight is kept in kg and shown in kg or lb */
 const wU = () => cfg().wu === 'lb' ? 'lb' : 'kg', wK = () => wU() === 'lb' ? 2.2046226 : 1, wV = kg => (Math.round(kg * wK() * 10) / 10).toFixed(1).replace(/\.0$/, ''), wKg = v => Math.round(v / wK() * 1000) / 1000;
