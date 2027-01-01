@@ -82,7 +82,7 @@ const sampling = () => !cfg().off && !Object.values(DB.d.task).some(t => !t.x &&
 const list = k => { const m = {}; for (const i of DEF[k] || []) m[i.id] = i; if (sampling()) { SMP = SMP || SAMPLE(); for (const i of SMP[k] || []) m[i.id] = i; Object.assign(m, DB.mem[k]); } Object.assign(m, DB.d[k]); return Object.values(m).filter(i => !i.x); };
 const one = (k, id) => list(k).find(i => i.id === id);
 const setCfg = p => { DB.put('set', { ...cfg(), ...p }); applySet(); };
-const applySet = () => { const c = cfg(); Scene.set(c.theme, c.rain); Sound.vol('rain', c.vr); Sound.vol('music', c.vm); Sound.vol('thunder', c.vt); };
+const applySet = () => { const c = cfg(); Scene.set(c.theme, c.rain); Sound.vol('rain', c.vr); Sound.vol('music', c.vm); Sound.vol('thunder', c.vt); document.documentElement.classList.toggle('rh', !c.bar); };
 
 /* ---------- sentence parser ---------- */
 const parseOne = (raw, base) => {
