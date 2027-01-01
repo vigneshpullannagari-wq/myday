@@ -1,0 +1,38 @@
+hub ready 303 5e9006
+{"v":1,"saved":3,"bad":[]}
+iPad 5B159823-9012-4BAE-8451-8918BEE6BC75
+boot 16:27:07
+installed 16:33:10
+com.vignesh.planner: 25951
+launched main 16:34:53
+page ready 16:36:09
+shot 3-timer 16:37:36
+shot 3-bar 16:38:42
+shot 3-body 16:38:47
+shot 3-fit 16:38:51
+shot 3-today 16:39:26
+FROM IPAD: [{'id': 'pad1', 't': 'Sent from the iPad', 'd': '2027-01-01', 'h': '', 'saw': True, 'u': 1798821373484}] picture [] pages 0
+com.vignesh.planner: 25951
+launched ink 16:41:38
+no 'after restart' in ink
+shot 4-ink 16:49:43
+   1 PLANNER DONE
+   1 PLANNER keychain 0
+   1 PLANNER later web item true
+   1 PLANNER open body, title Body, cards 6, frames a second 0
+   1 PLANNER open fit, title Fitness, cards 6, frames a second 24
+   1 PLANNER open today, title Good afternoon, Vignesh, cards 8, frames a second 40
+   1 PLANNER ready
+   1 PLANNER saw web item true, whoop days 0, code , waiting 1, font true
+   1 PLANNER SHOT bar
+   1 PLANNER SHOT body
+   1 PLANNER SHOT fit
+   1 PLANNER SHOT timer
+   1 PLANNER SHOT today
+   1 PLANNER starting the page again
+   1 PLANNER study timer true, sidebar hidden true
+   1 PLANNER whoop days 60, waiting 0, today 50
+   1 PLANNER widget file 3 alerts 0
+   1 PLANNER widget file 4 alerts 0
+   1 PLANNER widget file 7 alerts 0
+   1 PLANNER workout started true, cancelled true
