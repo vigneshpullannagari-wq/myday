@@ -38,9 +38,9 @@ const MAC = {
   },
   tray() {
     const t = this.d.tray; if (!this.want('bar') || !this.can('bar')) { if (this.bar) { this.bar = ''; t.remove().catch(() => { }); } return; }
-    const w = who(), [s, sp] = safe(), l = this.left(), sep = { type: 'separator' }, say = label => ({ label, enabled: false }), cut = x => x.length > 44 ? x.slice(0, 43).trim() + '…' : x;
+    const [s, sp] = safe(), l = this.left(), sep = { type: 'separator' }, say = label => ({ label, enabled: false }), cut = x => x.length > 44 ? x.slice(0, 43).trim() + '…' : x;
     const menu = [say(l.length ? 'Today' : 'Nothing left today'), ...l.slice(0, 7).map(x => ({ label: (x.h && x.d === today() ? h12(x.h) + '  ' : '') + cut(x.t), type: 'checkbox', checked: false, click: () => { A.tick({ dataset: { id: x.id } }); this.tick(); } })), ...(l.length > 7 ? [say(`and ${l.length - 7} more`)] : []), sep,
-      ...(w.rec != null ? [say(`Recovery ${w.rec}%`)] : []), say(`Safe to spend ${rs(Math.max(0, Math.round(s - sp)))}`), say(`In bed by ${h12(tonight().bed)}`), sep,
+      ...(wLast('rec') ? [say(`Recovery ${wLast('rec')[0]}%${wLast('rec')[1] ? ' yesterday' : ''}`)] : []), say(`Safe to spend ${rs(Math.max(0, Math.round(s - sp)))}`), say(`In bed by ${h12(tonight().bed)}`), sep,
       { label: 'Quick add…', click: () => this.summon() }, { label: 'Drink 250 ml', click: () => A.water({ dataset: { v: 250 } }) }, { label: F.end ? 'Pause focus' : `Start focus, ${Math.ceil(fLeft() / 60)} min`, click: () => { A.fgo(); this.tick(); } }, { label: Sound.on ? 'Turn off rain and music' : 'Play rain and music', click: () => A.sound().then(() => this.tick()) }, sep,
       { label: 'Shut down for the night…', click: () => this.show(shutdown) }, { label: 'Open planner', click: () => this.show() }];
     const title = this.soon(), j = JSON.stringify([title, menu, l.map(x => x.id)]); if (j === this.bar) return; this.bar = j; t.set({ icon: MTRAY, title, toolTip: l.length ? plural(l.length, 'thing') + ' left today' : 'Nothing left today', menu }).catch(() => { this.bar = ''; });
