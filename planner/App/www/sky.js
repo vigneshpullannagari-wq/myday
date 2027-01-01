@@ -1,12 +1,11 @@
-// Photo scenery with live weather. The 4K photo is a normal image, so it stays sharp;
+// Painted scenery with live weather. The 4K picture is a normal image, so it stays sharp;
 // a WebGL layer on top draws rain on the glass, falling rain, snow, mist, twinkling lights and lightning.
 const SCENES = {
-  rain: { n: 'Rainy city', by: 'Linda Xu', sky: 'night', wx: 'rain', e: .16, ox: .5, fog: 1 },
-  dusk: { n: 'Dusk skyline', by: 'Marcelo Cidrack', sky: 'sunset', wx: 'rain', e: .30, ox: .5, fog: .5 },
-  bridge: { n: 'Bridge at sunset', by: 'Matteo Catanese', sky: 'sunset', wx: 'rain', e: .12, ox: .5, fog: .4 },
-  storm: { n: 'Storm skyline', by: 'Juliana Malta', sky: 'night', wx: 'rain', e: .66, ox: .6, fog: .8 },
-  stars: { n: 'Mountain and stars', by: 'Arto Marttinen', sky: 'mountain', wx: 'snow', e: .66, ox: .5, fog: .35 },
-  glow: { n: 'Lit peak', by: 'Patrick Hendry', sky: 'mountain', wx: 'snow', e: .30, ox: .62, fog: .3 }
+  rain: { n: 'Rainy city', sky: 'night', wx: 'rain', e: .16, ox: .5, fog: .6 },
+  dusk: { n: 'Dusk skyline', sky: 'sunset', wx: 'rain', e: 0, ox: .36, fog: .4 },
+  bridge: { n: 'Bridge at first light', sky: 'sunset', wx: 'rain', e: .12, ox: .4, fog: .3 },
+  storm: { n: 'Storm over the bay', sky: 'night', wx: 'rain', e: .12, ox: .5, fog: .5 },
+  stars: { n: 'Mountain and stars', sky: 'mountain', wx: 'snow', e: 0, ox: .5, fog: .25 }
 };
 const Scene = (() => {
   const box = document.getElementById('photo'), cv = document.getElementById('sky'), root = document.documentElement;
@@ -78,7 +77,7 @@ o=vec4(col*al+add,al);}`;
   addEventListener('resize', size); size(); requestAnimationFrame(draw);
   const auto = h => h >= 5.5 && h < 8 ? 'bridge' : h >= 8 && h < 16.75 ? 'storm' : h >= 16.75 && h < 19.5 ? 'dusk' : 'rain';
   return {
-    set(theme, amt) { const d = new Date(), k = SCENES[theme] ? theme : theme === 'mountain' ? 'stars' : auto(d.getHours() + d.getMinutes() / 60); S.amt = amt ?? 1; if (k !== S.key) show(k); return k; },
+    set(theme, amt) { const d = new Date(), k = SCENES[theme] ? theme : theme === 'mountain' || theme === 'glow' ? 'stars' : auto(d.getHours() + d.getMinutes() / 60); S.amt = amt ?? 1; if (k !== S.key) show(k); return k; },
     lit(v) { S.lit = v; }, dark(v) { S.off = v; box.parentElement.classList.toggle('off', v); }, page(i) { S.page = i; }, zero() { S.l = 0; }, bolt, state: S
   };
 })();
