@@ -42,10 +42,6 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to put on a note page.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>So you can practise speaking Spanish</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>So the planner can check what you said in Spanish</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Planner uses Face ID to keep your planner private.</string>
 	<key>UIApplicationSceneManifest</key>
