@@ -3,12 +3,12 @@ const monday = d => add(d, -((day(d).getDay() + 6) % 7));
 const V = { wk: monday(today()), m: null, note: null, q: '', pen: '#ffffff', erase: false };
 const btn = (a, t, x = '') => `<button class="btn" data-a="${a}" ${x}>${t}</button>`;
 const head = (r, acts = '') => `<div class="phd"><div data-r="${r}"></div><div class="acts" style="margin:0">${acts}</div></div>`;
-const H1 = (t, s = '') => `<h1>${t}</h1>${s ? `<p class="mut">${s}</p>` : ''}`;
+const H1 = t => `<h1>${t}</h1>`;
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const bar = (p, c = 'var(--ac)') => `<span class="bar"><i style="transform:scaleX(${Math.max(0, Math.min(1, p))});background:${c}"></i></span>`;
 const ring = (p, s = 64, t = '') => `<span class="ring" style="width:${s}px;height:${s}px"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,.17)" stroke-width="4"/><circle cx="22" cy="22" r="19" fill="none" stroke="var(--ac)" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.max(.01, p * 100)} 100" transform="rotate(-90 22 22)"/></svg><b>${t}</b></span>`;
 const hrs = m => m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + pad(m % 60) : '') : m + 'm';
-const empty = t => `<p class="mut empty">${t}</p>`;
+const empty = t => `<p class="mut empty">${t && t.split(' ').length < 4 ? t : 'Nothing yet'}</p>`;
 
 /* ---------- week ---------- */
 Object.assign(R, {
@@ -40,7 +40,7 @@ const shrink = async f => { const b = await createImageBitmap(f), k = Math.min(1
 /* exam mode replaces the home screen */
 Object.assign(R, {
   exleft: () => { const e = exams()[0]; return e ? `<strong>${gap(today(), e.d) || 'Today'}</strong>${gap(today(), e.d) ? (gap(today(), e.d) === 1 ? 'day' : 'days') + ' to ' : ''}${h(e.sub)}` : 'No exams added'; },
-  extop: () => { const l = exams(); return `<div class="hd"><h2>Topics left</h2><button class="btn sm" data-a="exammode">Exit exam mode</button></div>${l.length ? l.slice(0, 4).map(e => { const t = e.topics || [], n = t.filter(x => x.ok).length; return `<div class="exs"><div class="hd"><b>${h(e.sub)}${e.t ? ', ' + h(e.t) : ''}</b><span class="mut">${n} of ${t.length}</span></div>${bar(t.length ? n / t.length : 0)}<div class="tops">${t.map((x, i) => `<button data-a="topic" data-id="${e.id}" data-i="${i}" aria-pressed="${!!x.ok}">${h(x.t)}</button>`).join('')}</div></div>`; }).join('') : empty('Add exams and topics on the School page.')}`; }
+  extop: () => { const l = exams(); return `<div class="hd"><h2>Topics left</h2><button class="btn sm" data-a="exammode">Exit</button></div>${l.length ? l.slice(0, 4).map(e => { const t = e.topics || [], n = t.filter(x => x.ok).length; return `<div class="exs"><div class="hd"><b>${h(e.sub)}${e.t ? ', ' + h(e.t) : ''}</b><span class="mut">${n} of ${t.length}</span></div>${bar(t.length ? n / t.length : 0)}<div class="tops">${t.map((x, i) => `<button data-a="topic" data-id="${e.id}" data-i="${i}" aria-pressed="${!!x.ok}">${h(x.t)}</button>`).join('')}</div></div>`; }).join('') : empty('Add exams and topics on the School page.')}`; }
 });
 const homePage = PAGES.today;
 PAGES.today = () => cfg().exam ? `<div class="top"><div style="flex:1"><div class="line1"><div class="air" data-r="air"></div><p data-r="date"></p></div><h1 class="big">Exam mode</h1></div><div class="left" data-r="exleft"></div></div><div class="sky"></div><div class="stack rise"><div class="exg"><div class="pan glass" data-r="extop"></div><div class="card glass" data-r="list"></div><div class="card glass focus" data-r="focus"></div></div><div class="note1" data-r="foot"></div></div>` : homePage();

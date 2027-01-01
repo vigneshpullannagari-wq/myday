@@ -135,7 +135,7 @@ final class Hub: NSObject, ObservableObject, WKScriptMessageHandler {
     func open(_ url: URL) {
         guard url.scheme == "planner27" else { return }
         if url.host() == "link", let u = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "u" })?.value, Self.valid(u) { asking = u }
-        else if let p = url.host(), ["today", "week", "school", "body", "money", "journal"].contains(p) { run("go('\(p)')") }
+        else if let p = url.host(), ["today", "week", "school", "spanish", "body", "fit", "money"].contains(p) { run("go('\(p)')") }
     }
     func connect(_ u: String) { asking = nil; run("NAT.setLink(\(Self.js(u)))") }
 
