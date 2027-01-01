@@ -37,14 +37,15 @@ jobs:
           codesign --force --sign - --entitlements App/Planner.entitlements Payload/Planner.app
           zip -qry Planner.ipa Payload; ls -la Planner.ipa
           python3 - <<'PY'
-          import json, os, datetime
+          import json, os, datetime, plistlib
+          info = plistlib.load(open("App/Info.plist", "rb")); ent = plistlib.load(open("App/Planner.entitlements", "rb"))
           run, repo = os.environ["GITHUB_RUN_NUMBER"], os.environ["GITHUB_REPOSITORY"]
           icon = f"https://raw.githubusercontent.com/{repo}/planner/planner/App/Assets.xcassets/AppIcon.appiconset/icon.png"
           json.dump({"name": "Planner", "identifier": "com.vignesh.planner.source", "iconURL": icon, "tintColor": "FFB067", "news": [], "apps": [{
               "name": "Planner", "bundleIdentifier": "com.vignesh.planner", "developerName": "Vignesh", "subtitle": "Your 2027 planner for iPad.",
               "localizedDescription": "Your 2027 planner with widgets and alerts. It stays in step with the web planner.", "iconURL": icon, "tintColor": "FFB067", "category": "lifestyle",
               "versions": [{"version": f"1.0.{run}", "buildVersion": run, "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"), "localizedDescription": f"Build {run}", "downloadURL": f"https://github.com/{repo}/releases/download/planner-ipad/Planner.ipa", "size": os.path.getsize("Planner.ipa"), "minOSVersion": "18.0"}],
-              "appPermissions": {"entitlements": [], "privacy": {}}}]}, open("planner-source.json", "w"), indent=2)
+              "appPermissions": {"entitlements": sorted(ent), "privacy": {k: v for k, v in info.items() if k.endswith("UsageDescription")}}}]}, open("planner-source.json", "w"), indent=2)
           PY
       - uses: actions/upload-artifact@v4
         continue-on-error: true
