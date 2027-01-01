@@ -31,7 +31,9 @@ J1=$(b <<'JS'
   V.sch = 'timer'; go('school'); await rest(3); say('study timer ' + !!document.querySelector('#ft') + ', sidebar hidden ' + document.documentElement.classList.contains('rh')); say('SHOT timer'); await rest(26);
   document.querySelector('#rgrab').click(); await rest(2); say('SHOT bar'); await rest(26);
   V.body = 'sleep'; V.demo = 1;
-  V.set = 'ipad'; for (const p of ['today', 'body']) { go(p); await rest(7); say('SHOT ' + p); await rest(26); }
+  V.set = 'ipad'; const fps = async () => { let n = 0, on = 1; const f = () => { n++; on && requestAnimationFrame(f); }; requestAnimationFrame(f); await rest(4); on = 0; return Math.round(n / 4); };
+  for (const p of ['body', 'fit', 'today']) { go(p); document.documentElement.classList.remove('rp'); await rest(4); const f = await fps(); say('open ' + page + ', title ' + document.querySelector('#main h1, #main h2')?.textContent + ', cards ' + document.querySelectorAll('#main .pan, #main .card').length + ', frames a second ' + f); say('SHOT ' + p); await rest(40); }
+  const t0 = list('task').length; A.gstart({ dataset: { id: 't_pull' } }); await rest(2); const was = !!LV.s; A.lvcan(); await rest(1); say('workout started ' + was + ', cancelled ' + !LV.s);
   for (let i = 0; i < 60 && !one('task', 'web3'); i++) await rest(1); say('later web item ' + !!one('task', 'web3')); say('whoop days ' + wDays() + ', waiting ' + Object.keys(SY.st().out).length + ', today ' + (who().rec ?? 'none')); say('DONE');
 })()
 JS
@@ -49,8 +51,8 @@ for try in 1 2 3; do
 done
 until_log main "saw web item" 200
 api "{\"tool\":\"planner_push\",\"args\":{\"items\":[[\"task\",{\"id\":\"web3\",\"t\":\"Added on the web later\",\"d\":\"$TODAY\",\"h\":\"\",\"u\":$(($(date +%s)*1000))}]]}}" >/dev/null
-for p in timer bar today body; do until_log main "SHOT $p" 90 && shot "3-$p"; done
+for p in timer bar body fit today; do until_log main "SHOT $p" 90 && shot "3-$p"; done
 until_log main "DONE" 90; sleep 5
 echo "FROM IPAD: $(api '{"tool":"planner_pull","args":{"since":0}}' | python3 -c "import json,sys; j=json.load(sys.stdin); print([i[1] for i in j['items'] if i[1]['id']=='pad1'], 'picture', [len(i[1].get('j','')) for i in j['items'] if i[0]=='img'], 'pages', len([1 for i in j['items'] if i[0]=='pg']))")"
-start ink -testink YES -testjs "$J2"; until_log ink "after restart" 200; sleep 8; shot 4-ink
+start ink -testjs "$J2"; until_log ink "after restart" 200; sleep 8; shot 4-ink
 grep -h PLANNER "$OUT"/app-*.log | sort | uniq -c
