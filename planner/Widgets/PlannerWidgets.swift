@@ -2,7 +2,7 @@ import WidgetKit
 import SwiftUI
 
 @main
-struct PlannerWidgets: WidgetBundle { var body: some Widget { TodayWidget(); RecoveryWidget(); SafeWidget(); ExamWidget() } }
+struct PlannerWidgets: WidgetBundle { var body: some Widget { TodayWidget(); RecoveryWidget(); ExamWidget() } }
 
 struct Moment: TimelineEntry { let date: Date; let b: Brief }
 struct Clock: TimelineProvider {
@@ -74,13 +74,6 @@ struct RecoveryWidget: Widget {
             let today = Brief.daysTo(m.b.d, from: m.date) == 0, r = today ? m.b.rec : nil
             ZStack { Dial(f: (r ?? 0) / 100, c: score(r ?? 0)); VStack(spacing: 0) { Text(r.map { "\(Int($0))%" } ?? "–").font(.system(size: 32, weight: .medium)).tracking(-1); Text(r == nil ? "open to update" : "recovery").font(.caption).foregroundStyle(soft) } }.night("body")
         }.configurationDisplayName("Recovery").description("Today's WHOOP recovery.").supportedFamilies([.systemSmall])
-    }
-}
-struct SafeWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "safe", provider: Clock()) { m in
-            VStack(alignment: .leading, spacing: 3) { Text("Safe to spend").font(.subheadline.weight(.semibold)).foregroundStyle(amber); Spacer(); Text(m.b.safe.map { "₹" + Int($0).formatted() } ?? "–").font(.system(size: 36, weight: .medium)).tracking(-1.4).lineLimit(1).minimumScaleFactor(0.5); Text("today").font(.footnote).foregroundStyle(soft) }.frame(maxWidth: .infinity, alignment: .leading).privacySensitive().night("money")
-        }.configurationDisplayName("Safe to spend").description("What you can spend today and stay on budget.").supportedFamilies([.systemSmall])
     }
 }
 struct ExamWidget: Widget {
